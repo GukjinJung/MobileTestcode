@@ -1,4 +1,5 @@
 import re
+import random
 import html
 import time
 import datetime
@@ -13,7 +14,7 @@ import os
 
 from configuration.webDriver import AppiumConfig
 from configuration.utill import capture_screenshot
-from selenium.common import NoSuchElementException
+from selenium.common import NoSuchElementException, StaleElementReferenceException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -81,6 +82,34 @@ def _tap_latest_mail(self):
         self.driver.tap([(497, 358)])
 
 
+def _outlook_to_list(self, max_back=4, wait=10):
+    """Outlook 메일 목록 화면(account_button 보임)으로 이동한다.
+
+    이전 실행에서 메일 상세 화면이 열린 채 남아 있으면 account_button이 없어 대기 시간 초과가 났음
+    → 보이지 않으면 뒤로가기로 목록까지 돌아온다. 뒤로가기로 앱을 벗어나면 Outlook을 다시 띄운다."""
+    self.driver.implicitly_wait(0)
+    try:
+        for _ in range(max_back + 1):
+            if "outlook" not in self.driver.current_package:
+                self.driver.activate_app(OUTLOOK_PKG)
+                time.sleep(2)
+            if self.driver.find_elements(AppiumBy.ID, OUTLOOK_ID + "account_button"):
+                return
+            self.driver.press_keycode(4)  # 메일 상세 등 → 한 단계 뒤로
+            time.sleep(1)
+    finally:
+        self.driver.implicitly_wait(10)
+    WebDriverWait(self.driver, wait).until(lambda d: d.find_elements(AppiumBy.ID, OUTLOOK_ID + "account_button"))
+
+
+def _outlook_leave_list(self):
+    """다음 호출을 위해 Outlook을 메일 목록 화면으로 정리한다. 실패해도 테스트 흐름에는 영향 없음"""
+    try:
+        _outlook_to_list(self, wait=3)
+    except Exception as e:
+        print(f"[Outlook 정리] 메일 목록 복귀 실패 (무시): {str(e).splitlines()[0][:100] if str(e) else type(e).__name__}")
+
+
 def get_outlook_auth_code(self, expected_to=None, max_attempts=5):
     """Outlook Clue 폴더의 최신 메일에서 6자리 인증번호를 읽어 반환한다.
 
@@ -101,7 +130,7 @@ def get_outlook_auth_code(self, expected_to=None, max_attempts=5):
     if "outlook" not in self.driver.current_package:
         self.driver.activate_app(OUTLOOK_PKG)
 
-    WebDriverWait(self.driver, 10).until(lambda d: d.find_elements(AppiumBy.ID, OUTLOOK_ID + "account_button"))
+    _outlook_to_list(self)  # 메일 상세 화면이 남아 있어도 목록으로 복귀
     self.driver.find_element(AppiumBy.ID, OUTLOOK_ID + "account_button").click()
     clueBtn = self.driver.find_element(AppiumBy.XPATH, "(//*[@resource-id='com.microsoft.office.outlook:id/drawer_folder_composable']//android.widget.TextView[@text='Clue'])[1]")
     clueBtn.click()
@@ -155,9 +184,10 @@ def get_outlook_auth_code(self, expected_to=None, max_attempts=5):
         if code and code != _last_outlook_code:
             _last_outlook_code = code
             print(f"최종 인증번호: {code} (수신 {mail_time_text}, 시도 {attempt}회, {time.time() - started:.1f}초)")
-            officeBack = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "닫기")
-            officeBack.click()
-            time.sleep(1)
+            for officeBack in self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "닫기")[:1]:
+                officeBack.click()
+                time.sleep(1)
+            _outlook_leave_list(self)  # 메일이 열린 채 끝나지 않도록 목록으로 정리
             return code
 
         reason = f"직전과 같은 인증번호({code})" if code else "본문에서 인증번호를 찾지 못함"
@@ -165,6 +195,7 @@ def get_outlook_auth_code(self, expected_to=None, max_attempts=5):
         self.driver.press_keycode(4)  # 메일 닫고 목록으로
         time.sleep(1)
 
+    _outlook_leave_list(self)
     raise Exception(f"Outlook에서 새 인증번호를 찾지 못했습니다. 마지막 사유: {reason} ({max_attempts}회 시도)")
 
 
@@ -184,7 +215,7 @@ def authCode(self, expected_to=None):
     auth_input_box.send_keys(auth_code)
 
 
-_last_teams_code = None  # 직전에 읽은 휴대폰 인증번호
+_seen_teams_codes = set()  # 이미 읽은 휴대폰 인증번호 (가입/재설정/재전송 카드가 같은 분에 섞여도 이전 번호를 다시 읽지 않도록)
 
 
 def _parse_teams_cards(page_source):
@@ -212,10 +243,9 @@ def get_teams_auth_code(self, phone_number=None, timeout=25):
     새 카드 판단:
       1) 카드 수신 시각이 이 함수 호출 시각(기기 시계, 분 단위) - 1분 ~ 현재 사이일 것
       2) phone_number가 주어지면 카드의 '대상(번호)'가 일치할 것
-      3) 직전에 읽은 번호와 다를 것
+      3) 이번 실행에서 이미 읽은 번호가 아닐 것
     Workflows 카드는 WebView라 채널 진입 후 몇 초 뒤에 내용이 나타나므로 timeout까지 반복 확인한다.
     반환 시 화면: Teams 채널 화면"""
-    global _last_teams_code
     started = time.time()
     device_now = datetime.datetime.strptime(self.driver.get_device_time("YYYY-MM-DD HH:mm"), "%Y-%m-%d %H:%M")
     not_before = device_now - datetime.timedelta(minutes=1)
@@ -226,8 +256,28 @@ def get_teams_auth_code(self, phone_number=None, timeout=25):
     self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Teams").click()
 
     # Teams UI 변경: 하단 '채널' 탭 제거 → '채팅' 탭의 '팀 및 채널' 섹션에서 채널 선택
-    self.driver.find_element(AppiumBy.XPATH, "//android.widget.TextView[@resource-id='com.microsoft.teams:id/bb_bottom_bar_title' and @text='채팅']").click()
-    self.driver.find_element(AppiumBy.XPATH, "//android.widget.TextView[@resource-id='com.microsoft.teams:id/teams_channel_text' and @text='CLUe 인증 코드 수신채널']").click()
+    # 직전 실행이 채널 화면에서 끝났으면 Teams 가 채널 화면으로 바로 열려 하단 탭이 없음 → 탭이 보일 때까지 뒤로가기
+    chat_tab = "//android.widget.TextView[@resource-id='com.microsoft.teams:id/bb_bottom_bar_title' and @text='채팅']"
+    self.driver.implicitly_wait(5)
+    try:
+        for _ in range(3):
+            if self.driver.find_elements(AppiumBy.XPATH, chat_tab):
+                break
+            self.driver.back()
+            time.sleep(1)
+    finally:
+        self.driver.implicitly_wait(10)
+    self.driver.find_element(AppiumBy.XPATH, chat_tab).click()
+    # 채팅 탭 진입 직후 목록이 다시 그려지면 StaleElementReference 가 나므로 다시 찾아 클릭 (최대 3회)
+    channel = "//android.widget.TextView[@resource-id='com.microsoft.teams:id/teams_channel_text' and @text='CLUe 인증 코드 수신채널']"
+    for attempt in range(3):
+        try:
+            self.driver.find_element(AppiumBy.XPATH, channel).click()
+            break
+        except StaleElementReferenceException:
+            if attempt == 2:
+                raise
+            time.sleep(1)
 
     reason, polls = "채널 카드 없음", 0
     while time.time() - started < timeout:
@@ -250,19 +300,37 @@ def get_teams_auth_code(self, phone_number=None, timeout=25):
         if card_time is None or not (not_before <= card_time <= device_now + datetime.timedelta(minutes=1)):
             reason = f"이전 카드(수신 {latest['time']}, 대상 {latest['target']}, {latest['code']})"
             continue
-        if latest["code"] == _last_teams_code:
-            reason = f"직전과 같은 인증번호({latest['code']})"
+        if latest["code"] in _seen_teams_codes:
+            reason = f"이미 읽은 인증번호({latest['code']})"
             continue
 
-        _last_teams_code = latest["code"]
+        _seen_teams_codes.add(latest["code"])
         print(f"Teams 인증번호: {latest['code']} (대상 {latest['target']}, 수신 {latest['time']}, {time.time() - started:.1f}초)")
         return latest["code"]
 
     raise Exception(f"Teams 인증 코드 수신채널에서 새 인증번호를 찾지 못했습니다. 마지막 사유: {reason} ({timeout}초)")
 
 
-def authCode_mobile(self, phone_number=None):
-    num_value = get_teams_auth_code(self, phone_number)
+def _return_to_clue(self):
+    """Teams 등 다른 앱에서 홈 화면을 거쳐 CLUe 앱으로 돌아온다 (실패해도 무시)"""
+    try:
+        self.driver.press_keycode(3)
+        time.sleep(1)
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Suprema CLUe").click()
+        time.sleep(0.5)
+    except Exception as e:
+        print(f"[정리] CLUe 앱 복귀 실패 (무시): {str(e)[:100]}")
+
+
+def get_mobile_code_and_return(self, phone_number=None, timeout=25):
+    """Teams 에서 휴대폰 인증번호를 읽고 CLUe 앱으로 돌아온다. (입력은 하지 않음) 반환: 인증번호
+    인증번호를 못 찾아 예외가 나도 CLUe 앱으로는 돌아온 뒤 예외를 다시 던진다.
+    (Teams 화면에 남아 있으면 다음 서브 TC 의 go_main 까지 연쇄 실패함)"""
+    try:
+        num_value = get_teams_auth_code(self, phone_number, timeout=timeout)
+    except Exception:
+        _return_to_clue(self)
+        raise
 
     teamsBack = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "뒤로")
     teamsBack.click()
@@ -275,10 +343,17 @@ def authCode_mobile(self, phone_number=None):
     clue_button = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Suprema CLUe")
     clue_button.click()
     time.sleep(0.5)
+    return num_value
+
+
+def authCode_mobile(self, phone_number=None):
+    """Teams 에서 휴대폰 인증번호를 읽어 CLUe 인증번호 입력창에 입력한다. 반환: 입력한 인증번호"""
+    num_value = get_mobile_code_and_return(self, phone_number)
 
     auth_input_box = self.driver.find_element(AppiumBy.CLASS_NAME, signUpInput)
     auth_input_box.click()
     auth_input_box.send_keys(num_value)
+    return num_value
 
 
 def placeInviteEmail(self, placeId, emailAddress, role):
@@ -574,8 +649,7 @@ def mobilePlaceSetting(self, mobileNumber):
     placeSel.click()
     time.sleep(0.3)
 
-    placeSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-    placeSetting.click()
+    open_place_setting(self)
 
     adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
     adminInvite.click()
@@ -639,8 +713,7 @@ def emailPlaceSetting(self, emailAdress):
     placeSel.click()
     time.sleep(0.3)
 
-    placeSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-    placeSetting.click()
+    open_place_setting(self)
 
     adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
     adminInvite.click()
@@ -1535,9 +1608,28 @@ def leaveAdmin(self):
 
     print("------------------- 임의 폰번호로 회원가입된 계정 탈퇴 성공")
 
+def wait_intro_button(self, acc_id, timeout=30):
+    """앱 시작 화면(인트로)의 로그인 버튼이 보일 때까지 기다린다.
+
+    앱 시작 직후 서버에서 문구를 늦게 받아오면 버튼 문구가 'UnknownText'로 표시돼 바로 찾지 못하는 경우가 있음
+    (2026-11-24 간헐 실패). 시간 안에 못 찾으면 화면을 저장하고 NoSuchElementException 을 그대로 발생시킨다."""
+    end = time.time() + timeout
+    self.driver.implicitly_wait(2)
+    try:
+        while time.time() < end:
+            found = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, acc_id)
+            if found:
+                return found[0]
+            time.sleep(1)
+    finally:
+        self.driver.implicitly_wait(10)
+    capture_screenshot(self.driver, f"intro_no_{'email' if acc_id == emailLogin else 'mobile'}_login")
+    return self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, acc_id)
+
+
 def email_login(self, emailInput, passwordInput):
 
-    login_button = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, emailLogin)
+    login_button = wait_intro_button(self, emailLogin)
     login_button.click()
 
     email_input_box = self.driver.find_element(AppiumBy.XPATH, emailInputBox)
@@ -1561,7 +1653,7 @@ def email_login(self, emailInput, passwordInput):
     time.sleep(3)
 
 def mobile_login(self, mobileInput, passwordInput):
-    login_button = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, mobileLogin)
+    login_button = wait_intro_button(self, mobileLogin)
     login_button.click()
 
     phone_input_box = self.driver.find_element(AppiumBy.XPATH, phoneNumberInputBox)
@@ -1750,8 +1842,29 @@ def user_invite_phone(self, name, phone_num):
         self.driver.implicitly_wait(10)
     time.sleep(1)
 
+def _to_user_list(self, max_back=4):
+    """사용자 목록 화면('수정' 버튼 보임)으로 이동한다.
+
+    호출하는 쪽이 고정 횟수로 뒤로가기를 하면 화면에 따라 메인 화면까지 나가는 경우가 있음(2026-11-24 T12619)
+    → '수정'이 보일 때까지 뒤로가기, 메인 화면이면 사용자 버튼으로 다시 목록을 연다."""
+    self.driver.implicitly_wait(2)
+    try:
+        for _ in range(max_back + 1):
+            if self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "수정"):
+                return
+            if self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "Door"):  # 공간 메인 화면
+                self.driver.tap([(967, 2084)])  # 사용자 버튼
+                time.sleep(1.5)
+                continue
+            self.driver.back()
+            time.sleep(1)
+    finally:
+        self.driver.implicitly_wait(10)
+
+
 def user_delete(self):
 
+    _to_user_list(self)
     user_modity = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
     user_modity.click()
 
@@ -1816,6 +1929,51 @@ def _current_place_header(self):
         if el.rect["y"] < PLACE_HEADER_MAX_Y and el.is_displayed():
             return el
     raise NoSuchElementException("메인 화면에서 공간 이름 영역을 찾을 수 없습니다.")
+
+
+
+# 메인 화면 헤더의 설정 버튼 (2.2.0)
+# - 비디오가 없는 공간: content-desc "공간 설정"
+# - 비디오가 있는 공간: 이름 없음 → 공간명 View 의 ImageView[3] (ImageView[2]는 통계 아이콘)
+PLACE_SETTING_ACC_ID = "공간 설정"
+
+
+def _place_setting_xpath(place_name):
+    return f"//android.view.View[@content-desc='{place_name}']/android.widget.ImageView[3]"
+
+
+def find_place_setting_button(self, place_name=None, timeout=10, restore_wait=10):
+    """메인 화면의 설정 버튼을 찾아 반환한다. place_name 이 없으면 헤더의 현재 공간명을 사용한다."""
+    self.driver.implicitly_wait(0)
+    try:
+        end = time.time() + timeout
+        while True:
+            for el in self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, PLACE_SETTING_ACC_ID):
+                if el.is_displayed():
+                    return el
+            name = place_name
+            if not name:
+                try:
+                    name = _current_place_header(self).get_attribute("content-desc")
+                except NoSuchElementException:
+                    name = None
+            if name:
+                for el in self.driver.find_elements(AppiumBy.XPATH, _place_setting_xpath(name)):
+                    if el.is_displayed():
+                        return el
+            if time.time() >= end:
+                break
+            time.sleep(0.5)
+    finally:
+        self.driver.implicitly_wait(restore_wait)
+    capture_screenshot(self.driver, "no_place_setting_button")
+    raise NoSuchElementException(f"메인 화면에서 설정 버튼을 찾을 수 없습니다. (공간: {place_name or '현재 공간'})")
+
+
+def open_place_setting(self, place_name=None, timeout=10):
+    """메인 화면의 설정 버튼을 눌러 공간 설정 화면으로 들어간다."""
+    find_place_setting_button(self, place_name, timeout).click()
+    time.sleep(1)
 
 
 def move_place(self, place_name, restore_wait=10):
@@ -1977,3 +2135,387 @@ def set_dnd_time(self, start_hour, start_min, end_hour, end_min, confirm=True):
         self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인").click()
         time.sleep(0.5)
 
+
+
+# ---------------------------------------------------------------------------
+# 비밀번호 재설정(T16923~T16931)용: 신규 모바일 계정 생성 / 메인 복귀 / 하위 케이스 실행
+# ---------------------------------------------------------------------------
+
+def random_mobile_number():
+    """010 + 랜덤 8자리"""
+    return "010" + str(random.randint(0, 99999999)).zfill(8)
+
+
+# 메인 화면에만 있는 요소: 공간이 있는 계정 / 공간이 없는 신규 계정
+# (lead XPath 는 위치 기반이라 다른 화면의 뒤로가기 아이콘과도 일치하므로 단독으로 판단하면 안 됨)
+MAIN_SCREEN_MARKERS = ["공간 설정", "할당된 공간이 없습니다."]
+
+
+def _visible(self, by, value):
+    return [e for e in self.driver.find_elements(by, value) if e.is_displayed()]
+
+
+def _header_setting_visible(self):
+    """비디오가 있는 공간의 헤더 설정 버튼(공간명 View/ImageView[3])이 보이는지 (implicit wait 0 상태에서 호출)"""
+    try:
+        name = _current_place_header(self).get_attribute("content-desc")
+    except NoSuchElementException:
+        return False
+    return bool(name) and bool(_visible(self, AppiumBy.XPATH, _place_setting_xpath(name)))
+
+
+def is_main_screen(self):
+    """메인(공간) 화면이고 사이드 메뉴/팝업이 닫혀 있는 상태인지"""
+    self.driver.implicitly_wait(0)
+    try:
+        if not _visible(self, AppiumBy.XPATH, lead):
+            return False
+        if not any(_visible(self, AppiumBy.ACCESSIBILITY_ID, m) for m in MAIN_SCREEN_MARKERS)                 and not _header_setting_visible(self):
+            return False
+        if self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "로그아웃"):  # 사이드 메뉴 열림
+            return False
+        return True
+    finally:
+        self.driver.implicitly_wait(10)
+
+
+def _close_error_popup(self):
+    """'확인' 버튼 하나만 있는 오류 팝업(뒤로가기로 닫히지 않음)이 떠 있으면 '확인'으로 닫는다."""
+    self.driver.implicitly_wait(0)
+    try:
+        ok = _visible(self, AppiumBy.ACCESSIBILITY_ID, confirm)
+        if ok and not self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "취소"):
+            ok[0].click()
+            time.sleep(1)
+            return True
+        return False
+    finally:
+        self.driver.implicitly_wait(10)
+
+
+def go_main(self, max_steps=6):
+    """오류 팝업은 '확인'으로 닫고, 나머지는 뒤로가기로 메인(공간) 화면까지 돌아간다."""
+    for _ in range(max_steps):
+        if is_main_screen(self):
+            return
+        if not _close_error_popup(self):
+            self.driver.back()
+            time.sleep(1)
+    if not is_main_screen(self):
+        raise Exception("메인 화면으로 돌아가지 못했습니다.")
+
+
+def logout(self):
+    go_main(self)
+    self.driver.find_element(AppiumBy.XPATH, lead).click()
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃").click()
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, confirm).click()
+    time.sleep(1)
+
+
+def signup_new_mobile_account(self, name, password):
+    """(로그인 화면에서) 010+랜덤 8자리 번호로 모바일 회원가입 후 그 계정으로 로그인한다. 반환: 휴대폰 번호"""
+    phone = random_mobile_number()
+    print(f"------------------- 신규 모바일 회원가입: {phone} / {name}")
+    signUp_mobile(self, phone, name, password, password)
+    mobile_login(self, phone, password)
+    time.sleep(2)
+    return phone
+
+
+def open_password_reset(self, name, phone):
+    """메인 → 사이드 메뉴 → 내 계정 → 수정 → 비밀번호 재설정 (인증번호 입력 페이지)
+    '인증코드 요청 오류(너무 잦은 시도)' 팝업이 뜨면 예외를 발생시킨다."""
+    go_main(self)
+    self.driver.find_element(AppiumBy.XPATH, lead).click()
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"{name}\n#{phone}").click()
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정").click()
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정").click()
+    time.sleep(2)
+
+    self.driver.implicitly_wait(0)
+    try:
+        error_popup = [e for e in self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류") if e.is_displayed()]
+    finally:
+        self.driver.implicitly_wait(10)
+    if error_popup:
+        raise AssertionError(f"인증코드 요청 오류(너무 잦은 시도) 팝업 발생 - 신규 계정 {phone}")
+
+
+def leave_account_quietly(self):
+    """테스트용 계정 회원탈퇴. 실패해도 테스트 결과에는 영향을 주지 않는다."""
+    try:
+        go_main(self)
+        leaveAdmin(self)
+    except Exception as e:
+        print(f"[정리] 테스트 계정 회원탈퇴 실패 (테스트 결과와 무관): {e}")
+
+
+def run_sub_cases(self, cases):
+    """하나의 test 메서드 안에서 여러 TC 를 차례로 실행한다.
+    cases = [(TC번호, 제목, 함수), ...]
+    TC 하나가 실패해도 스크린샷/로그를 남기고 다음 TC 를 계속 실행한다.
+    (각 TC 함수는 open_password_reset 등으로 시작 상태를 스스로 만든다)
+    반환: 실패한 TC 번호 목록"""
+    failed = []
+    for tc_id, title, func in cases:
+        print(f"------------------- {tc_id} {title}")
+        try:
+            func()
+            print(f"{tc_id} {title} | Pass")
+        except Exception as e:
+            capture_screenshot(self.driver, f"{self._testMethodName}_{tc_id}")
+            print(f"{tc_id} {title} | Failed")
+            # 실패한 테스트 코드 라인 출력 (NoSuchElement 메시지만으로는 어떤 요소에서 걸렸는지 알 수 없음)
+            import traceback
+            for fs in traceback.extract_tb(e.__traceback__):
+                if "Android" in fs.filename and not fs.filename.endswith("utils.py") or fs.name not in ("run_sub_cases",) and fs.filename.endswith("utils.py"):
+                    print(f"  at {fs.filename.split(chr(92))[-1]}:{fs.lineno} {fs.name} | {fs.line}")
+            print(str(e).split("Stacktrace:")[0].strip())
+            failed.append(tc_id)
+    return failed
+
+
+def get_device_build_id(self):
+    """앱 '내 계정 > device uid' 에 표시되는 값 = 기기의 ro.build.id (시료폰/OS 업데이트마다 다름)"""
+    import subprocess
+    caps = self.driver.capabilities or {}
+    serial = caps.get("deviceUDID") or caps.get("udid") or caps.get("deviceName")
+    cmd = ["adb"] + (["-s", serial] if serial else []) + ["shell", "getprop", "ro.build.id"]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.strip()
+
+
+# ---------------------------------------------------------------------------
+# 관리자 초대 테스트 데이터 정리
+# ---------------------------------------------------------------------------
+
+# Visitor Place1 의 기본 관리자 (이 이름의 행은 절대 삭제하지 않음)
+#   kjjung            : 01020905304 (adminMenu_Mobile 로그인 계정)
+#   공간 관리자 1번입니다 : kjjung+p1@suprema.co.kr (adminMenu_Email 로그인 계정)
+ADMIN_KEEP_NAMES = ("kjjung", "공간 관리자 1번입니다")
+ADMIN_ROW_TOLERANCE = 90  # 이름 라벨과 같은 행의 '삭제' 버튼으로 볼 세로 거리(px)
+
+
+def _center_y(el):
+    r = el.rect
+    return r["y"] + r["height"] // 2
+
+
+def _row_labels(self, btn_y, tol=ADMIN_ROW_TOLERANCE):
+    """'삭제' 버튼과 같은 행에 있는 라벨(이름/계정) 목록 – 로그용"""
+    labels = []
+    for el in self.driver.find_elements(AppiumBy.XPATH, "//android.view.View[@content-desc!='']"):
+        desc = el.get_attribute("content-desc")
+        if desc in ("삭제", "권한 이관", "나가기") or "\n" in desc:
+            continue
+        if abs(_center_y(el) - btn_y) <= tol:
+            labels.append(desc)
+    return labels
+
+
+def cleanup_invited_admins(self, keep_names=ADMIN_KEEP_NAMES, max_delete=20):
+    """현재 공간의 관리자 리스트에서 기본 관리자(keep_names) 외의 관리자를 모두 삭제한다.
+
+    다른 환경(iOS) 수행이나 실패한 TC 가 삭제하지 못하고 남긴 관리자 때문에
+    '(삭제)[n]' 인덱스 기반 Step 이 엉뚱한 행을 지우는 문제를 막기 위해 사용한다.
+    - 메인 화면(공간 설정 버튼이 보이는 상태)에서 호출, 끝나면 메인 화면으로 돌아간다.
+    - 삭제 대상은 인덱스가 아니라 '이름 라벨과 같은 행에 있는지'로 판단한다.
+      (keep_names 행과 가장 가까운 '삭제' 버튼은 보호)
+    - keep_names 가 화면에서 하나라도 안 보이면 오삭제를 막기 위해 아무것도 지우지 않는다.
+    - 정리 실패는 테스트 결과에 영향을 주지 않도록 예외를 삼키고 로그만 남긴다.
+    반환: 삭제한 관리자 수
+    """
+    deleted = 0
+    self.driver.implicitly_wait(3)
+    try:
+        go_main(self)
+        open_place_setting(self)
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대").click()
+        time.sleep(2)
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정").click()
+        time.sleep(1)
+
+        for _ in range(max_delete):
+            keep_ys = []
+            for name in keep_names:
+                found = _visible(self, AppiumBy.ACCESSIBILITY_ID, name)
+                if not found:
+                    print(f"[관리자 정리] 기본 관리자 '{name}' 이(가) 보이지 않아 정리를 중단합니다. (오삭제 방지)")
+                    return deleted
+                keep_ys.append(_center_y(found[0]))
+
+            buttons = _visible(self, AppiumBy.XPATH, "//android.view.View[@content-desc='삭제']")
+            protected = set()
+            for ky in keep_ys:
+                if not buttons:
+                    break
+                nearest = min(range(len(buttons)), key=lambda i: abs(_center_y(buttons[i]) - ky))
+                if abs(_center_y(buttons[nearest]) - ky) <= ADMIN_ROW_TOLERANCE:
+                    protected.add(nearest)
+
+            targets = [b for i, b in enumerate(buttons) if i not in protected]
+            if not targets:
+                break
+
+            target = targets[-1]  # 아래쪽 행부터 삭제
+            print(f"[관리자 정리] 잔여 관리자 삭제: {_row_labels(self, _center_y(target))}")
+            target.click()
+            time.sleep(1)
+            self.driver.find_element(AppiumBy.XPATH, "//android.widget.Button[@content-desc='확인']").click()
+            time.sleep(2)
+            deleted += 1
+
+        # 수정 모드 종료
+        done = _visible(self, AppiumBy.ACCESSIBILITY_ID, confirm)
+        if done:
+            done[0].click()
+            time.sleep(1)
+        print(f"[관리자 정리] 완료 – 삭제 {deleted}건")
+    except Exception as e:
+        capture_screenshot(self.driver, f"{self._testMethodName}_admin_cleanup")
+        print(f"[관리자 정리] 실패 (테스트 결과와 무관): {e}")
+    finally:
+        self.driver.implicitly_wait(10)
+        try:
+            go_main(self)
+        except Exception as e:
+            print(f"[관리자 정리] 메인 화면 복귀 실패: {e}")
+    return deleted
+
+
+def is_current_test_failed(self):
+    """tearDown 에서 현재 TC 의 실패/에러 여부 확인 (pytest / unittest 공통)
+    ※ _outcome.success 는 tearDown 단계에서 True 로 초기화되므로 결과 객체를 직접 확인한다."""
+    outcome = getattr(self, "_outcome", None)
+    if outcome is None:
+        return False
+    if getattr(outcome, "errors", None):  # Python 3.10 이하
+        return any(exc for _, exc in outcome.errors)
+    result = getattr(outcome, "result", None)
+    if getattr(result, "_excinfo", None):  # pytest (TestCaseFunction)
+        return True
+    failures = list(getattr(result, "failures", [])) + list(getattr(result, "errors", []))
+    return any(t is self for t, _ in failures)  # unittest (Python 3.11+)
+
+
+# ---------------------------------------------------------------------
+# I/O Relay 사전 상태 복구 (PlaceMainView.py IO 클래스)
+# 테스트가 중간에 실패하면 Relay 가 Manual Off / Manual On / 스케줄 설정 상태로 남아
+# 이후 TC 가 모두 'Normal Off' 를 찾지 못해 연쇄 실패함 → setUp 에서 Normal Off 로 되돌린다.
+# 바텀 시트 제어 버튼: Dismiss/View/ImageView[2]=수동 잠금, [3]=일시 열림, [4]=수동 열림 (같은 버튼을 다시 누르면 해제)
+# ---------------------------------------------------------------------
+RELAY_STATUSES = ["Normal Off", "Manual Off", "Manual On", "Once On", "Schedule On", "Schedule Off"]
+IO_EXPAND_POS = (984, 1253)    # I/O 레이아웃 펼치기
+IO_COLLAPSE_POS = (1002, 412)  # I/O 레이아웃 접기(우측 상단 화살표)
+
+
+def relay_xpath(relay_name):
+    """Relay 목록 행 (상태 OFF/ON 과 무관하게 이름으로 찾음)"""
+    return f"//*[starts-with(@content-desc, '{relay_name}\n')]"
+
+
+def relay_status(self):
+    """Relay 바텀 시트의 Current status 값 (implicit wait 0 으로 확인)"""
+    self.driver.implicitly_wait(0)
+    try:
+        for s in RELAY_STATUSES:
+            if _visible(self, AppiumBy.ACCESSIBILITY_ID, s):
+                return s
+        return None
+    finally:
+        self.driver.implicitly_wait(10)
+
+
+def _relay_clear_schedules(self, relay_name):
+    """Relay 설정 화면에서 스케줄 열림/잠금을 '없음'으로 바꾼 뒤 바텀 시트로 복귀"""
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, relay_name).click()
+    time.sleep(1)
+    for kind in ("스케줄 열림", "스케줄 잠금"):
+        self.driver.implicitly_wait(0)
+        try:
+            items = [e for e in self.driver.find_elements(AppiumBy.XPATH, f"//*[starts-with(@content-desc, '{kind}\n')]")
+                     if e.get_attribute("content-desc") != f"{kind}\nNo select"]
+        finally:
+            self.driver.implicitly_wait(10)
+        if items:
+            items[0].click()
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "없음").click()
+            time.sleep(1)
+    self.driver.tap([(67, 175)])  # 뒤로가기 버튼 좌표 (설정 → 바텀 시트)
+    time.sleep(1)
+
+
+def restore_relay_normal(self, relay_name="DI_24_relay 0", max_steps=4):
+    """메인 화면에서 I/O 탭 → 펼치기 → Relay 바텀 시트를 열어 Normal Off 가 될 때까지 복구 후
+    바텀 시트를 닫고 I/O 레이아웃을 접어 원래 화면으로 돌려 놓는다. 복구하지 못하면 예외."""
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O").click()
+    time.sleep(0.5)
+    self.driver.tap([IO_EXPAND_POS])
+    time.sleep(1)
+    self.driver.find_element(AppiumBy.XPATH, relay_xpath(relay_name)).click()
+    time.sleep(1)
+
+    btn = "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[{}]"
+    status = relay_status(self)
+    for _ in range(max_steps):
+        if status == "Normal Off":
+            break
+        print(f"[Relay 복구] {relay_name} 현재 상태: {status} → Normal Off 로 복구")
+        if status == "Manual Off":
+            self.driver.find_element(AppiumBy.XPATH, btn.format(2)).click()   # 수동 잠금 해제
+            confirm_io_mode_release(self)
+        elif status == "Manual On":
+            self.driver.find_element(AppiumBy.XPATH, btn.format(4)).click()   # 수동 열림 해제
+            confirm_io_mode_release(self)
+        elif status in ("Schedule On", "Schedule Off"):
+            _relay_clear_schedules(self, relay_name)
+        else:  # Once On(일시 열림 3초) / 확인 불가 → 잠시 대기
+            time.sleep(2)
+        time.sleep(2)
+        status = relay_status(self)
+    if status != "Normal Off":
+        raise Exception(f"[Relay 복구] {relay_name} 를 Normal Off 로 복구하지 못했습니다. (현재 상태: {status})")
+
+    self.driver.back()  # 바텀 시트 닫기
+    time.sleep(1)
+    self.driver.tap([IO_COLLAPSE_POS])  # I/O 레이아웃 접기 (테스트는 접힌 상태에서 시작)
+    time.sleep(1)
+
+
+def confirm_io_mode_release(self, wait=1.5):
+    """수동/스케줄 모드 상태에서 다른 제어 버튼을 누르면 뜨는 확인 팝업
+    'I/O 제어 - 현재 모드를 해제 하시겠습니까?' 이 있으면 '확인'을 누른다. (없으면 아무 것도 하지 않음)
+    반환: 팝업을 닫았으면 True"""
+    time.sleep(wait)
+    self.driver.implicitly_wait(0)
+    try:
+        if not (_visible(self, AppiumBy.ACCESSIBILITY_ID, "현재 모드를 해제 하시겠습니까?")
+                or _visible(self, AppiumBy.ACCESSIBILITY_ID, "I/O 제어")):
+            return False
+        ok = _visible(self, AppiumBy.ACCESSIBILITY_ID, confirm)
+        if not ok:
+            return False
+        ok[0].click()
+        print("[I/O 제어] '현재 모드를 해제 하시겠습니까?' 팝업 → 확인")
+        return True
+    finally:
+        self.driver.implicitly_wait(10)
+
+def cancel_io_mode_release(self, wait=1.5):
+    """수동/스케줄 모드 상태에서 다른 제어 버튼을 누르면 뜨는 확인 팝업
+    'I/O 제어 - 현재 모드를 해제 하시겠습니까?' 이 있으면 '확인'을 누른다. (없으면 아무 것도 하지 않음)
+    반환: 팝업을 닫았으면 True"""
+    time.sleep(wait)
+    self.driver.implicitly_wait(0)
+    try:
+        if not (_visible(self, AppiumBy.ACCESSIBILITY_ID, "현재 모드를 해제 하시겠습니까?")
+                or _visible(self, AppiumBy.ACCESSIBILITY_ID, "I/O 제어")):
+            return False
+        ok = _visible(self, AppiumBy.ACCESSIBILITY_ID, cancel)
+        if not ok:
+            return False
+        ok[0].click()
+        print("[I/O 제어] '현재 모드를 해제 하시겠습니까?' 팝업 → 취소")
+        return True
+    finally:
+        self.driver.implicitly_wait(10)

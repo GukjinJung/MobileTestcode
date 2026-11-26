@@ -39,9 +39,7 @@ class AlramMenu(unittest.TestCase):
         try:
             print("DQS_T15894 [출입보안] 공간 설정에 알람 설정 UI 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             acMenu = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 통제")
             acMenu.click()
@@ -168,9 +166,7 @@ class AlramMenu(unittest.TestCase):
         try:
             print("DQS_T15896 출입 통제에 출입문 이벤트 알람 설정 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             acMenu = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 통제")
             acMenu.click()
@@ -253,9 +249,7 @@ class AlramMenu(unittest.TestCase):
         try:
             print("DQS_T15897 출입 통제에 시스템 이벤트 알람 설정 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             acMenu = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 통제")
             acMenu.click()
@@ -500,17 +494,19 @@ class adminMenu_Mobile(unittest.TestCase):
         utils.mobile_login(self, "01020905304", "Kjstar36!!")
         utils.move_place(self, "Visitor Place1")  # 로그인 직후 공간은 고정이 아님 (마지막 사용 공간) → Visitor Place1으로 이동
         time.sleep(2)
+        # 이전 수행(iOS/실패 TC)에서 남은 초대 관리자 정리 → '(삭제)[n]' 인덱스 기준 Step 보장
+        utils.cleanup_invited_admins(self)
 
     def tearDown(self):
+        if utils.is_current_test_failed(self):
+            utils.cleanup_invited_admins(self)  # 실패로 남은 관리자가 다음 환경(iOS) 수행에 영향 주지 않도록 정리
         self.driver.quit()
 
     def test_DQS_T15901(self):
         try:
             print("DQS_T15901 모바일로 로그인 시 관리자 초대 메뉴 UI 출력 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -544,9 +540,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15902 모바일로 로그인 시 관리자 초대에 직접 입력 메뉴 UI 출력 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -606,9 +600,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15903 모바일 로그인 환경에서 관리자 초대에 직접 입력 설정 Validation 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -863,9 +855,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15904 모바일 로그인 환경에서 직접 입력으로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -912,9 +902,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T888888_1 모바일 로그인 환경에서 이미 초대된 휴대폰 번호로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1009,9 +997,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15905 모바일 로그인 환경에서 직접 입력으로 다수의 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1102,9 +1088,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T888888_2 모바일 로그인 환경에서 다수의 모바일 관리자 초대 시 이미 초대된 모바일로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1169,9 +1153,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T888888_3 모바일 로그인 환경에서 다수의 휴대폰 번호 관리자 초대 시 동일한 휴대폰 번호로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1229,9 +1211,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15906 관리자 초대에 주소록 메뉴 UI 출력 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1276,9 +1256,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15907 모바일 로그인 환경에서 주소록으로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1330,9 +1308,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15908 모바일 로그인 환경에서 주소록으로 다수의 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1414,9 +1390,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15909 메인 관리자 계정 접속된 경우 초대된 관리자 수정 기능 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1541,9 +1515,7 @@ class adminMenu_Mobile(unittest.TestCase):
         try:
             print("DQS_T15910 서브 관리자 계정 접속된 경우 초대된 관리자 수정 기능 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1578,9 +1550,7 @@ class adminMenu_Mobile(unittest.TestCase):
             utils.mobile_login(self, "01000088888", "Kjstar36!!")
             time.sleep(2)
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1674,18 +1644,19 @@ class adminMenu_Email(unittest.TestCase):
         utils.email_login(self, "kjjung+p1@suprema.co.kr", "Kjstar36!!")
         utils.move_place(self, "Visitor Place1")  # 이메일 계정은 ID가 가장 높은 Brivo_Global로 진입 → Visitor Place1으로 이동
         time.sleep(2)
-
+        # 이전 수행(iOS/실패 TC)에서 남은 초대 관리자 정리 → '(삭제)[n]' 인덱스 기준 Step 보장
+        utils.cleanup_invited_admins(self)
 
     def tearDown(self):
+        if utils.is_current_test_failed(self):
+            utils.cleanup_invited_admins(self)  # 실패로 남은 관리자가 다음 환경(iOS) 수행에 영향 주지 않도록 정리
         self.driver.quit()
 
     def test_DQS_T888888_4(self):
         try:
             print("DQS_T888888_4 이메일로 로그인 시 관리자 초대 메뉴 UI 출력 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1718,9 +1689,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_5 이메일 로그인 환경에서 관리자 초대에 + 이메일 메뉴 UI 출력 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1765,9 +1734,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_6 이메일 로그인 환경에서 관리자 초대에 이메일 입력 Validation 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1848,9 +1815,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_7 이메일 로그인 환경에서 이메일로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1897,9 +1862,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_8 이메일 로그인 환경에서 이메일 입력으로 다수의 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -1991,9 +1954,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_9 이메일 로그인 환경에서 이미 초대된 회원가입 완료된 이메일 주소로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -2035,9 +1996,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_10 이메일 로그인 환경에서 이미 초대된 회원가입 전 이메일 주소로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -2108,9 +2067,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_11 이메일 로그인 환경에서 다수의 이메일 관리자 초대 시 이미 초대된 이메일로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -2174,9 +2131,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_12 이메일 로그인 환경에서 다수의 이메일 관리자 초대 시 동일한 이메일로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -2234,9 +2189,7 @@ class adminMenu_Email(unittest.TestCase):
         try:
             print("DQS_T888888_13 이메일 로그인 환경에서 브랜치, 대리점, 공간 그룹 계정으로 관리자 초대 동작 확인")
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -2348,9 +2301,7 @@ class adminMenu_Email(unittest.TestCase):
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "메인관리자 1명_서브관리자 1명 공간").is_displayed()
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()
@@ -2406,9 +2357,7 @@ class adminMenu_Email(unittest.TestCase):
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "메인관리자 1명_서브관리자 1명 공간").is_displayed()
 
-            spaceSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            spaceSetting.click()
-            time.sleep(1)
+            utils.open_place_setting(self)  # 비디오 공간은 '공간 설정' 이름이 없어 헬퍼 사용
 
             adminInvite = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대")
             adminInvite.click()

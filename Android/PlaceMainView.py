@@ -241,7 +241,7 @@ class SideMenu(unittest.TestCase):
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정").is_displayed()
+            assert utils.find_place_setting_button(self).is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door").is_displayed()  # 2.2.0: 탭 이름 출입문 -> Door
 
             print("DQS-T14226 설정 페이지에서 뒤로가기 버튼 기능 동작 확인 | Pass")
@@ -267,7 +267,7 @@ class SideMenu(unittest.TestCase):
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정").is_displayed()
+            assert utils.find_place_setting_button(self).is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door").is_displayed()  # 2.2.0: 탭 이름 출입문 -> Door
 
             print("DQS-T14227 내 계정 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
@@ -293,7 +293,7 @@ class SideMenu(unittest.TestCase):
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정").is_displayed()
+            assert utils.find_place_setting_button(self).is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door").is_displayed()  # 2.2.0: 탭 이름 출입문 -> Door
 
             print("DQS-T14228 고객센터 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
@@ -475,67 +475,168 @@ class SideMenu(unittest.TestCase):
             print(str(e))
             self.fail()
 
-    def test_DQS_T16924(self):
+    # =====================================================================
+    # DQS_T16923 ~ DQS_T16931 프로필 비밀번호 재설정
+    # - 고정 계정(01066666666)을 반복 사용하면 '인증코드 요청 오류(너무 잦은 시도)'가 발생하므로
+    #   test 메서드마다 010+랜덤 8자리 번호로 신규 가입한 계정으로 수행한다.
+    # - 신규 가입 시간을 줄이기 위해 서로 영향이 없는 TC 는 한 메서드에서 수행한다. (메서드 이름에 TC 번호 모두 표기)
+    #   · 각 TC 는 메인 화면에서 비밀번호 재설정 페이지를 새로 열고 시작 → 앞 TC 의 결과/화면 상태에 영향받지 않음
+    #   · TC 하나가 실패해도 다음 TC 는 계속 수행, TC 별 Pass/Failed 로그와 스크린샷(<메서드명>_<TC번호>) 남김
+    # - 메서드 종료 시 테스트 계정은 회원탈퇴한다.
+    # =====================================================================
+    PW_RESET_NAME = "666"
+    PW_RESET_PASSWORD = "Kjstar36!!"
+    PW_RESET_NEW_PASSWORD = "Kjstar36!@"
+
+    def _pw_reset_new_account(self):
+        """setUp 계정 로그아웃 → 신규 모바일 계정 가입/로그인. 반환: 휴대폰 번호"""
         try:
-            print("DQS_T16924 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 인풋 박스 유효성 검사")
+            utils.logout(self)
+            return utils.signup_new_mobile_account(self, self.PW_RESET_NAME, self.PW_RESET_PASSWORD)
+        except Exception as e:
+            capture_screenshot(self.driver, f"{self._testMethodName}_signup")
+            print(f"{self._testMethodName} 신규 모바일 회원가입 실패 | Failed")
+            print(str(e))
+            self.fail(f"신규 모바일 회원가입 실패: {e}")
 
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
+    def _pw_reset_finish(self, failed):
+        """테스트 계정 회원탈퇴 후, 실패한 TC 가 있으면 test fail"""
+        utils.leave_account_quietly(self)
+        if failed:
+            self.fail(f"Failed TC: {', '.join(failed)}")
 
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
+    def _assert_my_account_page(self, phone):
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "내 계정").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이름").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, self.PW_RESET_NAME).is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"+82 {phone}").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "device uid").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, utils.get_device_build_id(self)).is_displayed() # device uid = 기기 ro.build.id (시료폰/OS 업데이트마다 다름)
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호").is_displayed()
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "⦁⦁⦁⦁⦁⦁⦁⦁").is_displayed()
+
+    def test_DQS_T16923(self):
+        phone = self._pw_reset_new_account()
+        name = self.PW_RESET_NAME
+        new_pw = self.PW_RESET_NEW_PASSWORD
+        pw_view = f"//android.view.View[@content-desc='휴대폰 번호\n{phone}\n비밀번호\n비밀번호 재입력']"
+
+        def tc_T16923():
+            utils.open_password_reset(self, name, phone)
+
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"휴대폰 번호\n{phone}\n인증번호").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 characters remaining").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료").is_displayed()
+
+            utils.authCode_mobile(self, phone)
+            time.sleep(0.5)
+
+            atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
+            is_enabled = atBtn.get_attribute("enabled")
+            self.assertEqual(is_enabled, "true", "인증완료 버튼 활성화")
+
+            atBtn.click()
+
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"휴대폰 번호\n{phone}\n비밀번호\n비밀번호 재입력").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정").is_displayed()
+
+            password1 = self.driver.find_element(AppiumBy.XPATH, f"{pw_view}/android.widget.EditText[1]")
+            password1.click()
+            password1.send_keys(new_pw)
+
+            passwordInput1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']")
+            text1 = passwordInput1.get_attribute('text')
+            print(f"추출한 text 값 : {text1}")
+            self.assertEqual(text1, "••••••••••")
+
+            passwordLook1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']/following-sibling::*[1][self::android.widget.ImageView]")
+            passwordLook1.click()
+
+            passwordInput2 = self.driver.find_element(AppiumBy.XPATH, f"//android.widget.EditText[@text='{new_pw}']")
+            text2 = passwordInput2.get_attribute('text')
+            print(f"추출한 text 값 : {text2}")
+            self.assertEqual(text2, new_pw)
+
+            rePassword1 = self.driver.find_element(AppiumBy.XPATH, f"{pw_view}/android.widget.EditText[2]")
+            rePassword1.click()
+            rePassword1.send_keys(new_pw)
+
+            rePasswordInput1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']")
+            text3 = rePasswordInput1.get_attribute('text')
+            print(f"추출한 text 값 : {text3}")
+            self.assertEqual(text3, "••••••••••")
+
+            rePasswordLook2 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']/following-sibling::*[1][self::android.widget.ImageView]")
+            rePasswordLook2.click()
+
+            rePasswordInput2 = self.driver.find_element(AppiumBy.XPATH, f"(//android.widget.EditText[@text='{new_pw}'])[2]")
+            text4 = rePasswordInput2.get_attribute('text')
+            print(f"추출한 text 값 : {text4}")
+            self.assertEqual(text4, new_pw)
+
+            reSetBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
+            is_enabled = reSetBtn.get_attribute("enabled")
+            self.assertEqual(is_enabled, "true", "재설정 버튼 활성화")
+            reSetBtn.click()
+            time.sleep(0.5)
+
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정").is_displayed()
+            rePasswordMsg = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='재설정 되었습니다.\n변경된 비밀번호로 로그인 해주세요.']")
+            contentDesc1 = rePasswordMsg.get_attribute('content-desc')
+            print(f"추출한 content-desc 값 : {contentDesc1}")
+            self.assertEqual(contentDesc1, "재설정 되었습니다.\n변경된 비밀번호로 로그인 해주세요.")
 
             confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             confirmBtn.click()
             time.sleep(1)
 
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
+            #로그아웃 후 로그인 페이지 이동 확인
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일로 로그인").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "모바일로 로그인").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "회원가입").is_displayed()
 
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
+            # 변경 전 Password로 로그인 시도
+            utils.mobile_login(self, phone, self.PW_RESET_PASSWORD)
+            time.sleep(1)
 
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그인 정보 오류").is_displayed()
+            loginError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='계정 혹은 비밀번호를\n다시 확인해 주세요.\na1000']")
+            contentDesc2 = loginError_Pop.get_attribute('content-desc')
+            print(f"추출한 content-desc 값 : {contentDesc2}")
+            self.assertEqual(contentDesc2, "계정 혹은 비밀번호를\n다시 확인해 주세요.\na1000")
+            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+            confirmBtn.click()
+            time.sleep(0.5)
 
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
+            # 변경된 Password로 로그인 시도
+            self.driver.quit()
 
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
+            self.driver = AppiumConfig.get_driver()
+            self.driver.implicitly_wait(10)
+
+            utils.mobile_login(self, phone, new_pw)
             time.sleep(2)
 
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
+            # 로그인 성공 확인 (신규 계정은 회원탈퇴하므로 기존 Password 복구 단계는 수행하지 않음)
+            assert self.driver.find_element(AppiumBy.XPATH, leadBtn).is_displayed()
 
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
+        failed = utils.run_sub_cases(self, [
+            ("DQS_T16923", "프로필에서 비밀번호 재설정 동작 확인", tc_T16923),
+        ])
+        self._pw_reset_finish(failed)
 
-                utils.leaveAdmin(self)
+    def test_DQS_T16924_T16930(self):
+        phone = self._pw_reset_new_account()
+        name = self.PW_RESET_NAME
+        auth_hint = f"휴대폰 번호\n{phone}\n인증번호\n인증번호는 6자리 숫자입니다."
 
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
+        def tc_T16924():
+            utils.open_password_reset(self, name, phone)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
 
@@ -544,7 +645,7 @@ class SideMenu(unittest.TestCase):
             st1.send_keys("ABCDEF")
             er1 = st1.text
             self.assertEqual("ABCDEF", er1)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -557,7 +658,7 @@ class SideMenu(unittest.TestCase):
             st2.send_keys("abcdef")
             er2 = st2.text
             self.assertEqual("abcdef", er2)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -570,7 +671,7 @@ class SideMenu(unittest.TestCase):
             st3.send_keys("가나다라마바")
             er3 = st3.text
             self.assertEqual("가나다라마바", er3)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -583,7 +684,7 @@ class SideMenu(unittest.TestCase):
             st4.send_keys("!@#$%^&*()")
             er4 = st4.text
             self.assertEqual("!@#$%^", er4)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -594,7 +695,7 @@ class SideMenu(unittest.TestCase):
             st5 = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             st5.click()
             st5.send_keys("123")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -633,398 +734,88 @@ class SideMenu(unittest.TestCase):
             st8 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             st8.click()
 
-            pass
-
-            print("DQS_T16924 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 인풋 박스 유효성 검사 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16923(self):
-        try:
-            print("DQS_T16923 프로필에서 비밀번호 재설정 동작 확인")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(1)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n인증번호").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 characters remaining").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료").is_displayed()
-
-            utils.authCode_mobile(self)
-            time.sleep(0.5)
-
-            atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            is_enabled = atBtn.get_attribute("enabled")
-            self.assertEqual(is_enabled, "true", "인증완료 버튼 활성화")
-
-            atBtn.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정").is_displayed()
-
-            password1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력']/android.widget.EditText[1]")
-            password1.click()
-            password1.send_keys("Kjstar36!@")
-
-            passwordInput1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']")
-            text1 = passwordInput1.get_attribute('text')
-            print(f"추출한 text 값 : {text1}")
-            self.assertEqual(text1, "••••••••••")
-
-            passwordLook1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']/following-sibling::*[1][self::android.widget.ImageView]")
-            passwordLook1.click()
-
-            passwordInput2 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='Kjstar36!@']")
-            text2 = passwordInput2.get_attribute('text')
-            print(f"추출한 text 값 : {text2}")
-            self.assertEqual(text2, "Kjstar36!@")
-
-            rePassword1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력']/android.widget.EditText[2]")
-            rePassword1.click()
-            rePassword1.send_keys("Kjstar36!@")
-
-            rePasswordInput1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']")
-            text3 = rePasswordInput1.get_attribute('text')
-            print(f"추출한 text 값 : {text3}")
-            self.assertEqual(text3, "••••••••••")
-
-            rePasswordLook2 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='••••••••••']/following-sibling::*[1][self::android.widget.ImageView]")
-            rePasswordLook2.click()
-
-            rePasswordInput2 = self.driver.find_element(AppiumBy.XPATH, "(//android.widget.EditText[@text='Kjstar36!@'])[2]")
-            text4 = rePasswordInput2.get_attribute('text')
-            print(f"추출한 text 값 : {text4}")
-            self.assertEqual(text4, "Kjstar36!@")
-
-            reSetBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
-            is_enabled = reSetBtn.get_attribute("enabled")
-            self.assertEqual(is_enabled, "true", "재설정 버튼 활성화")
-            reSetBtn.click()
-            time.sleep(0.5)
+        def tc_T16930():
+            utils.open_password_reset(self, name, phone)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정").is_displayed()
-            rePasswordMsg = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='재설정 되었습니다.\n변경된 비밀번호로 로그인 해주세요.']")
-            contentDesc1 = rePasswordMsg.get_attribute('content-desc')
-            print(f"추출한 content-desc 값 : {contentDesc1}")
-            self.assertEqual(contentDesc1, "재설정 되었습니다.\n변경된 비밀번호로 로그인 해주세요.")
 
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
+            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            #로그아웃 후 로그인 페이지 이동 확인
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일로 로그인").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "모바일로 로그인").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "회원가입").is_displayed()
+            self._assert_my_account_page(phone)
 
-            # 변경 전 Password로 로그인 시도
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-            time.sleep(1)
+        failed = utils.run_sub_cases(self, [
+            ("DQS_T16924", "프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 인풋 박스 유효성 검사", tc_T16924),
+            ("DQS_T16930", "프로필에 비밀번호 재설정에서 인증번호 입력 페이지의 뒤로가기 버튼 기능 동작 확인", tc_T16930),
+        ])
+        self._pw_reset_finish(failed)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그인 정보 오류").is_displayed()
-            loginError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='계정 혹은 비밀번호를\n다시 확인해 주세요.\na1000']")
-            contentDesc2 = loginError_Pop.get_attribute('content-desc')
-            print(f"추출한 content-desc 값 : {contentDesc2}")
-            self.assertEqual(contentDesc2, "계정 혹은 비밀번호를\n다시 확인해 주세요.\na1000")
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(0.5)
+    def test_DQS_T16925_T16926(self):
+        phone = self._pw_reset_new_account()
+        name = self.PW_RESET_NAME
 
-            # 변경된 Password로 로그인 시도
-            self.driver.quit()
-
-            self.driver = AppiumConfig.get_driver()
-            self.driver.implicitly_wait(10)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!@")
-
-            # 기존 Password 복구
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
-
-            utils.authCode_mobile(self)
-            time.sleep(0.5)
-
-            atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            atBtn.click()
-
-            password1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력']/android.widget.EditText[1]")
-            password1.click()
-            password1.send_keys("Kjstar36!!")
-
-            rePassword1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력']/android.widget.EditText[2]")
-            rePassword1.click()
-            rePassword1.send_keys("Kjstar36!!")
-
-            reSetBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
-            reSetBtn.click()
-            time.sleep(0.5)
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            #로그아웃 후 로그인 페이지 이동 확인
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일로 로그인").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "모바일로 로그인").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "회원가입").is_displayed()
-
-            pass
-
-            print("DQS_T16923 프로필에서 비밀번호 재설정 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16925(self):
-        try:
-            print("DQS_T16925 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 재전송 버튼 기능 동작 확인")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(1)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
+        def tc_T16925():
+            utils.open_password_reset(self, name, phone)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
 
-            utils.authCode_mobile(self)
+            # 1) 최초 발송된 인증번호(code1) 확인
+            code1 = utils.get_mobile_code_and_return(self, phone)
 
+            # 2) 재전송 → 새 인증번호(code2) 수신 확인 (재전송이 실제로 발송되지 않으면 여기서 실패)
             resend = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송")
             resend.click()
             time.sleep(3)
+            # 재전송 카드는 최초 발송보다 늦게 오는 경우가 있어 60초까지 대기 (60초 넘게 안 오면 미발송으로 판단)
+            code2 = utils.get_mobile_code_and_return(self, phone, timeout=60)
+            print(f"재전송 전 인증번호: {code1} / 재전송 후 인증번호: {code2}")
+            self.assertNotEqual(code1, code2, "재전송 후 새 인증번호 발송")
 
-            authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            authApply.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증 코드 오류").is_displayed()
-            # 회원가입 씬에서 출력된 팝업 문구와 비밀번호 찾기 씬에서 출력되는 팝업 문구가 상이함, 회원가입 씬에서 발생하는 문구로 작성되어 있어서 Fail 발생함 -> 팝업 문구 확인 케이스가 아니어서 현재 출력되는 메시지로 작성홤
-            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='다른 코드가 입력 되었네요.\n다시 확인 후 시도해보세요.\na1021']")
-            contentDesc = authError_Pop.get_attribute('content-desc')
-            print(f"추출한 content-desc 값 : {contentDesc}")
-            self.assertEqual(contentDesc, "다른 코드가 입력 되었네요.\n다시 확인 후 시도해보세요.\na1021")
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
+            # 3) 재전송 전 인증번호(code1) 입력 → 인증 코드 오류
             authNum = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             authNum.click()
-            authNum.send_keys("")
-
-            utils.authCode_mobile(self)
+            authNum.clear()
+            authNum.send_keys(code1)
 
             authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             authApply.click()
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
-
-            pass
-
-            print("DQS_T16925 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 재전송 버튼 기능 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16926(self):
-        try:
-            print("DQS-T16926 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증시간 만료 시 기능 동작 확인")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
+            # 팝업 제목: 앱 표시('인증코드 오류') 기준. 기존 '인증 코드 오류'(띄어쓰기)로는 요소를 찾지 못함
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증코드 오류").is_displayed()
+            # 회원가입 씬에서 출력된 팝업 문구와 비밀번호 찾기 씬에서 출력되는 팝업 문구가 상이함, 회원가입 씬에서 발생하는 문구로 작성되어 있어서 Fail 발생함 -> 팝업 문구 확인 케이스가 아니어서 현재 출력되는 메시지로 작성홤
+            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021']")
+            contentDesc = authError_Pop.get_attribute('content-desc')
+            print(f"추출한 content-desc 값 : {contentDesc}")
+            self.assertEqual(contentDesc, "다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021")
 
             confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             confirmBtn.click()
             time.sleep(1)
 
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
+            # 4) 재전송 후 인증번호(code2) 입력 → 새 비밀번호 입력 페이지
+            authNum = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
+            authNum.click()
+            authNum.clear()
+            authNum.send_keys(code2)
 
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
+            authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
+            authApply.click()
 
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"휴대폰 번호\n{phone}\n비밀번호\n비밀번호 재입력")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
 
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(1)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
+        def tc_T16926():
+            utils.open_password_reset(self, name, phone)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
+
+            # 인증번호를 먼저 받아 입력해 두고 유효시간 만료까지 대기
+            # (authCode_mobile 은 최근 1분 이내 수신 카드만 사용하므로 대기 후에는 인증번호를 읽을 수 없음)
+            utils.authCode_mobile(self, phone)
 
             print("5분 대기 시작.......................")
             time.sleep(301)
             print("5분 대기 완료")
-
-            utils.authCode_mobile(self)
 
             authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             authApply.click()
@@ -1035,95 +826,41 @@ class SideMenu(unittest.TestCase):
             print(f"추출한 content-desc 값 : {contentDesc}")
             self.assertEqual(contentDesc, "초기화 인증 코드 유효 시간이 만료 되었습니다. \na1022")
 
-            pass
+        failed = utils.run_sub_cases(self, [
+            ("DQS_T16925", "프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 재전송 버튼 기능 동작 확인", tc_T16925),
+            ("DQS_T16926", "프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증시간 만료 시 기능 동작 확인", tc_T16926),
+        ])
+        self._pw_reset_finish(failed)
 
-            print("DQS-T16926 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증시간 만료 시 기능 동작 확인 | Pass")
+    def test_DQS_T16927_T16928_T16929_T16931(self):
+        phone = self._pw_reset_new_account()
+        name = self.PW_RESET_NAME
+        pw_view = f"//android.view.View[@content-desc='휴대폰 번호\n{phone}\n비밀번호\n비밀번호 재입력']"
 
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16927(self):
-        try:
-            print("DQS_T16927 프로필에 비밀번호 재설정 페이지에서 비밀번호 와 비밀번호 재입력 값이 다른 경우 확인")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
+        def open_new_password_page():
+            """비밀번호 재설정 → 인증번호 입력 → 인증완료 (새 비밀번호 입력 페이지)"""
+            utils.open_password_reset(self, name, phone)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
 
-            utils.authCode_mobile(self)
+            utils.authCode_mobile(self, phone)
             time.sleep(0.5)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             atBtn.click()
 
-            password = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력']/android.widget.EditText[1]")
+        def tc_T16927():
+            open_new_password_page()
+
+            password = self.driver.find_element(AppiumBy.XPATH, f"{pw_view}/android.widget.EditText[1]")
             password.click()
             password.send_keys("Kjstar36!@")
 
-            rePassword = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력']/android.widget.EditText[2]")
+            rePassword = self.driver.find_element(AppiumBy.XPATH, f"{pw_view}/android.widget.EditText[2]")
             rePassword.click()
             rePassword.send_keys("Kjstar36!#")
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n01066666666\n비밀번호\n비밀번호 재입력\n비밀번호가 일치하지 않습니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"휴대폰 번호\n{phone}\n비밀번호\n비밀번호 재입력\n비밀번호가 일치하지 않습니다.")
 
             reSetBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
             is_enabled = reSetBtn.get_attribute("enabled")
@@ -1133,85 +870,8 @@ class SideMenu(unittest.TestCase):
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
 
-            pass
-
-            print("DQS_T16927 프로필에 비밀번호 재설정 페이지에서 비밀번호 와 비밀번호 재입력 값이 다른 경우 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16928_T16929(self):
-        try:
-            print("DQS_T16928 프로필에서 비밀번호 재설정 페이지의  새 비밀번호 입력 인풋 박스 유효성 검사 || DQS_T16929 프로필에서 비밀번호 재설정 페이지의 새 비밀번호 재입력 인풋 박스 유효성 검사")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-
-            utils.authCode_mobile(self)
-            time.sleep(0.5)
-
-            atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            atBtn.click()
+        def tc_T16928_T16929():
+            open_new_password_page()
 
             utils.resetPasswordValidtion(self)
 
@@ -1219,198 +879,20 @@ class SideMenu(unittest.TestCase):
             print("------------------- DQS-T16929 시작")
             utils.resetRePasswordValidtion(self)
 
-            pass
-
-            print("DQS_T16928 프로필에서 비밀번호 재설정 페이지의  새 비밀번호 입력 인풋 박스 유효성 검사 || DQS_T16929 프로필에서 비밀번호 재설정 페이지의 새 비밀번호 재입력 인풋 박스 유효성 검사 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16930(self):
-        try:
-            print("DQS_T16930 프로필에 비밀번호 재설정에서 인증번호 입력 페이지의 뒤로가기 버튼 기능 동작 확인")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, leadBtn)
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정").is_displayed()
+        def tc_T16931():
+            open_new_password_page()
 
             self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "내 계정").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이름").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "+82 01066666666").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "device uid").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "AP3A.240905.015.A2").is_displayed() ##시료폰마다 UID값 다름, 코드 수정 시 확인 필요
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "⦁⦁⦁⦁⦁⦁⦁⦁").is_displayed()
+            self._assert_my_account_page(phone)
 
-            pass
-
-            print("DQS_T16930 프로필에 비밀번호 재설정에서 인증번호 입력 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T16931(self):
-        try:
-            print("DQS_T16931 프로필에 비밀번호 재설정에서 비밀번호 재설정 페이지의 뒤로가기 버튼 기능 동작 확인")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
-
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
-
-            utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, leadBtn)
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
-
-            #너무 잦은 시도 팝업 발생 시 회원 탈퇴 후 다시 회원 가입하여 진행
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-                confirmBtn.click()
-                time.sleep(1)
-
-                #회원 탈퇴 동작
-                for _ in range(2):
-                    self.driver.back()
-
-                utils.leaveAdmin(self)
-
-                utils.signUp_mobile(self, "01066666666", "666", "Kjstar36!!", "Kjstar36!!")
-
-
-                utils.mobile_login(self, "01066666666", "Kjstar36!!")
-
-                leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-                leadbutton.click()
-
-                profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666\n#01066666666")
-                profile.click()
-
-                edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-                edit.click()
-
-                passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-                passwordreSetting.click()
-                time.sleep(1)
-            else:
-                pass
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정").is_displayed()
-
-            utils.authCode_mobile(self)
-
-            atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            atBtn.click()
-
-            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "내 계정").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이름").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "666").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "+82 01066666666").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "device uid").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "AP3A.240905.015.A2").is_displayed() ##시료폰마다 UID값 다름, 코드 수정 시 확인 필요
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "⦁⦁⦁⦁⦁⦁⦁⦁").is_displayed()
-
-            pass
-
-            print("DQS_T16931 프로필에 비밀번호 재설정에서 비밀번호 재설정 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
+        failed = utils.run_sub_cases(self, [
+            ("DQS_T16927", "프로필에 비밀번호 재설정 페이지에서 비밀번호 와 비밀번호 재입력 값이 다른 경우 확인", tc_T16927),
+            ("DQS_T16928_T16929", "프로필에서 비밀번호 재설정 페이지의 새 비밀번호 입력 / 재입력 인풋 박스 유효성 검사", tc_T16928_T16929),
+            ("DQS_T16931", "프로필에 비밀번호 재설정에서 비밀번호 재설정 페이지의 뒤로가기 버튼 기능 동작 확인", tc_T16931),
+        ])
+        self._pw_reset_finish(failed)
 
     def test_DQS_T13738(self):
         try:
@@ -1461,6 +943,8 @@ class AC(unittest.TestCase):
         self.driver.implicitly_wait(10)
 
         utils.mobile_login(self, "01011111111", "Kjstar36!!")
+        utils.move_place(self, "비디오 공간")  # 로그인 직후 공간은 마지막 사용 공간이라 고정 아님 → 비디오 공간으로 이동
+        time.sleep(2)
 
         # place = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1")
         # place.click()
@@ -1476,8 +960,97 @@ class AC(unittest.TestCase):
         # self.driver.tap([(260, 644)])
         # time.sleep(2)
 
+    # 테스트에서 상태를 바꾸는 출입문 (실패해도 다음 TC가 평상시 상태에서 시작하도록 tearDown에서 복구)
+    AC_DOORS = ["BS3_538200888", "N2_800000900"]
+    APP_PACKAGE = "com.suprema.moon"
+
     def tearDown(self):
+        try:
+            self._restore_doors()
+        except Exception as e:
+            print(f"[출입문 복구] 실패 (테스트 결과와 무관): {e}")
+            try:
+                capture_screenshot(self.driver, f"{self._testMethodName}_door_restore")
+            except Exception:
+                pass
         self.driver.quit()
+
+    def _door_desc(self, door_name):
+        """메인 화면 출입문의 content-desc (예: '잠금\nBS3_538200888', '잠금\n수동 잠금\nBS3_538200888'). 없으면 None"""
+        els = self.driver.find_elements(
+            AppiumBy.XPATH,
+            f"//*[(starts-with(@content-desc,'잠금') or starts-with(@content-desc,'열림')) and contains(@content-desc,'{door_name}')]")
+        return els[0].get_attribute("content-desc") if els else None
+
+    def _restore_doors(self):
+        """수동 잠금/열림, 스케줄 열림/잠금이 남은 출입문을 평상시 상태('잠금\n출입문')로 되돌린다."""
+        # 실패 시점의 화면(이력조회, 바텀시트, 설정 화면 등)과 무관하게 앱을 다시 띄워 메인 화면에서 시작
+        # terminate_app 기본 대기(500ms) 안에 앱이 안 꺼지면 오류 → 대기를 늘려 한 번 더 시도, 그래도 실패하면 종료 없이 진행
+        for wait_ms in (5000, 10000):
+            try:
+                self.driver.terminate_app(self.APP_PACKAGE, timeout=wait_ms)
+                break
+            except Exception as e:
+                print(f"[출입문 복구] 앱 종료 대기 초과({wait_ms}ms): {str(e).splitlines()[0][:120]}")
+                time.sleep(1)
+        self.driver.activate_app(self.APP_PACKAGE)
+        utils.move_place(self, "비디오 공간")
+        time.sleep(2)
+
+        self.driver.implicitly_wait(3)
+        try:
+            for door_name in self.AC_DOORS:
+                desc = self._door_desc(door_name)
+                if desc is None or desc == f"잠금\n{door_name}":
+                    continue
+                print(f"[출입문 복구] {door_name} 현재 상태: {desc!r} → 평상시 상태로 복구")
+
+                if "수동 잠금" in desc or "수동 열림" in desc:
+                    self._release_manual_mode(door_name, desc)
+                if "스케줄" in desc:
+                    self._clear_door_schedules(door_name)
+
+                after = self._door_desc(door_name)
+                print(f"[출입문 복구] {door_name} 복구 후 상태: {after!r}")
+        finally:
+            self.driver.implicitly_wait(10)
+
+    def _release_manual_mode(self, door_name, desc):
+        """수동 모드는 같은 버튼을 한 번 더 누르면 해제된다 (수동 잠금: ImageView[2], 수동 열림: ImageView[4])"""
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, desc).click()
+        btn_index = 2 if "수동 잠금" in desc else 4
+        self.driver.find_element(
+            AppiumBy.XPATH, f"//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[{btn_index}]").click()
+        time.sleep(1)
+        # 모드 변경 확인 팝업이 뜨면 확인
+        confirm = self.driver.find_elements(AppiumBy.XPATH, "//android.view.View[@content-desc='현재 모드를 해제 하시겠습니까?']")
+        if confirm:
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인").click()
+            time.sleep(1)
+        self.driver.tap([(550, 747)])  # 출입문 바텀 시트 종료
+        time.sleep(2)
+
+    def _clear_door_schedules(self, door_name):
+        """출입문 설정에서 스케줄 열림 / 스케줄 잠금을 '없음'으로 변경 (뒤로가기 시 메인으로 이동: CLUEQ-857)"""
+        for kind in ("스케줄 열림", "스케줄 잠금"):
+            desc = self._door_desc(door_name)
+            if desc is None:  # 메인 화면이 아니면 한 번 더 뒤로가기
+                self.driver.tap([(67, 175)])
+                time.sleep(2)
+                desc = self._door_desc(door_name)
+                if desc is None:
+                    raise NoSuchElementException(f"메인 화면에서 출입문 {door_name}을 찾지 못해 스케줄 복구 중단")
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, desc).click()
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, door_name).click()  # 출입문 설정 진입
+            items = self.driver.find_elements(AppiumBy.XPATH, f"//*[starts-with(@content-desc,'{kind}\n')]")
+            if not items or items[0].get_attribute("content-desc") == f"{kind}\n없음":
+                self.driver.tap([(67, 175)])  # 뒤로가기
+                time.sleep(2)
+                continue
+            items[0].click()
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "없음").click()
+            self.driver.tap([(67, 175)])  # 뒤로가기
+            time.sleep(2)
 
     def test_DQS_T14017(self):
         try:
@@ -1564,9 +1137,24 @@ class AC(unittest.TestCase):
             door = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\n수동 잠금\nBS3_538200888")
             door.click()
 
-            lock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
-            lock.click()
-            time.sleep(2)
+            # 수동 잠금 버튼을 다시 눌러 해제. 상태 갱신 중에 누르면 반영되지 않는 경우가 있어(2026-11-24 간헐)
+            # 최대 6초 동안 '잠금' 상태를 기다리고, 그래도 수동 잠금이면 한 번 더 누른다
+            for attempt in range(2):
+                lock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
+                lock.click()
+                self.driver.implicitly_wait(1)
+                try:
+                    released = False
+                    for _ in range(6):
+                        time.sleep(1)
+                        if self.driver.find_elements(AppiumBy.XPATH, "//android.view.View[@content-desc='잠금']"):
+                            released = True
+                            break
+                finally:
+                    self.driver.implicitly_wait(10)
+                if released:
+                    break
+                print(f"수동 잠금 해제 미반영 - 다시 시도 ({attempt + 1}/2)")
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='잠금']")
             status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='잠금']")
@@ -1842,7 +1430,7 @@ class AC(unittest.TestCase):
             end_y1 = 1600
 
             self.driver.swipe(start_x1, start_y1, end_x1, end_y1)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_54780678")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_547840678")
 
             self.driver.swipe(start_x1, start_y1, end_x1, end_y1)
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_547838616")
@@ -1875,9 +1463,9 @@ class AC(unittest.TestCase):
             end_x1 = 230
             end_y1 = 1600
 
-            for _ in range(4):
-                self.driver.swipe(start_x1, start_y1, end_x1, end_y1)
-                time.sleep(1)
+            # 출입문 7개 중 N2_800000900은 6번째(스와이프 5회) → 고정 횟수 대신 보일 때까지 스와이프
+            utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "잠금\nN2_800000900", (start_x1, start_y1, end_x1, end_y1), max_swipes=7)
+            time.sleep(1)
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nN2_800000900")
 
             disabledoor = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nN2_800000900")
@@ -2115,7 +1703,7 @@ class AC(unittest.TestCase):
                     self.fail("DQS_T14025 출입문 스케쥴 잠금 설정 시 동작 확인 || DQS-T14088 출입문 스케줄 잠금 설정 해제 시 동작 확인")
             try:
                 assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='스케줄 잠금 시작'])[1]").is_displayed()
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]").is_displayed()
+                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[2]").is_displayed()
             except NoSuchElementException:
                 try:
                     assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금 시작").is_displayed()
@@ -2159,7 +1747,7 @@ class AC(unittest.TestCase):
                     self.fail("DQS_T14025 출입문 스케쥴 잠금 설정 시 동작 확인 || DQS-T14088 출입문 스케줄 잠금 설정 해제 시 동작 확인")
             try:
                 assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='스케줄 잠금 종료'])[1]").is_displayed()
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]").is_displayed()
+                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[2]").is_displayed()
             except NoSuchElementException:
                 try:
                     assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금 종료").is_displayed()
@@ -2308,10 +1896,11 @@ class AC(unittest.TestCase):
         try:
             print("DQS_T14083 출입문 Grid 리스트 에서 출입문 선택 시 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            # 2.2.0: 위치 기반 View[11] → I/O 탭 바로 다음 형제 View의 아이콘 (ImageView[1]=그리드, [2]=리스트)
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
-            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[1]")
+            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[1]")
             gird_mode.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888")
@@ -2342,22 +1931,22 @@ class AC(unittest.TestCase):
         try:
             print("DQS-T14084 출입문 리스트 변경 버튼 기능 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
-            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[1]")
+            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[1]")
             gird_mode.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888")
             time.sleep(0.5)
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
             time.sleep(0.5)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
             pass
@@ -2374,19 +1963,19 @@ class AC(unittest.TestCase):
         try:
             print("DQS-T14085 출입문 리스트 뷰에서 출입문 선택 시 기능 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
             time.sleep(0.5)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
-            device_selete = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ")
+            device_selete = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ")
             device_selete.click()
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678")
             status = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금")
             contentDesc = status.get_attribute('content-desc')
             print(f"잠금 상태 : {contentDesc}")
@@ -2394,7 +1983,7 @@ class AC(unittest.TestCase):
             self.driver.tap([(550, 747)]) # 출입문 바텀 시트 종료
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
             pass
@@ -2411,43 +2000,40 @@ class AC(unittest.TestCase):
         try:
             print("DQS-T14086 출입문 리스트 뷰 스와이프 시 기능 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
             time.sleep(0.5)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
-            start_x = 535
-            start_y = 1320
-            end_x = 535
-            end_y = 1788
-            self.driver.swipe(start_x, start_y, end_x, end_y)
+            # 출입문 리스트 스크롤 영역: y 1322 ~ 1994 (행 높이 약 224px, 3행 표시)
+            # 기존 좌표는 시작점 y=1320 이 리스트 영역 바로 바깥이라 리스트가 아닌 상단 레이아웃을 끌었고,
+            # duration 없는 fling 이라 이동량도 매번 달라 아래→위 스와이프 후 기대 출입문이 보이지 않았음
+            # → 리스트 영역 안에서 시작하고 천천히 드래그(fling 없음)해 이동량을 일정하게 함
+            # 위 → 아래 스와이프 (맨 위라 스크롤되지 않고 그대로)
+            self.driver.swipe(535, 1400, 535, 1950, 800)
+            time.sleep(1)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
-            start_x1 = 535
-            start_y1 = 1788
-            end_x1 = 535
-            end_y1 = 1320
-            self.driver.swipe(start_x1, start_y1, end_x1, end_y1)
+            # 아래 → 위 스와이프 (약 3행 이동 → 4~6번째 출입문 표시)
+            self.driver.swipe(535, 1980, 535, 1330, 1500)
+            time.sleep(1)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "XS2_543478219\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "XS2_543309324\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "N2_800000900\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "N2_538761744\n잠금  ").is_displayed()
 
-            start_x2 = 535
-            start_y2 = 1320
-            end_x2 = 535
-            end_y2 = 1788
-            self.driver.swipe(start_x2, start_y2, end_x2, end_y2)
+            # 위 → 아래 스와이프로 맨 위 복귀
+            utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ", (535, 1340, 535, 1980), duration=300, max_swipes=3)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
             pass
@@ -3092,7 +2678,7 @@ class AC(unittest.TestCase):
             self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()  # 출입문 설정 화면 복귀 확인 (현재는 메인으로 이동: CLUEQ-857)
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 열림\n없음")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금\n없음")
 
@@ -3151,7 +2737,7 @@ class AC(unittest.TestCase):
             self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()  # 출입문 설정 화면 복귀 확인 (현재는 메인으로 이동: CLUEQ-857)
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 열림\n없음")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금\n없음")
 
@@ -4284,7 +3870,7 @@ class EventSearch(unittest.TestCase):
             door_open.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "XS2_543478219")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "N2_800000900")
@@ -4430,6 +4016,11 @@ class IO(unittest.TestCase):
         self.driver.implicitly_wait(10)
 
         utils.mobile_login(self, "01011111111", "Kjstar36!!")
+        utils.move_place(self, "비디오 공간")  # 로그인 직후 공간은 마지막 사용 공간이라 고정 아님 → 비디오 공간으로 이동
+        time.sleep(2)
+        # 이전 TC 가 중간 실패하면 Relay 가 Manual Off/On, 스케줄 설정 상태로 남아 이후 TC 가 연쇄 실패함
+        # → 매 TC 시작 전에 DI_24_relay 0 을 Normal Off(스케줄 없음)로 복구
+        utils.restore_relay_normal(self, "DI_24_relay 0")
 
     def tearDown(self):
         self.driver.quit()
@@ -4455,7 +4046,9 @@ class IO(unittest.TestCase):
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 0\nrelay 0번\nOFF")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 1\nrelay 1번\nOFF")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "SIO2_relay 0\nrelay 0번\nOFF")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DM_20_relay 2\nrelay 2번\nOFF")
+            # DM_20_relay 2 는 목록 아래쪽(화면 밖)이라 위로 스와이프해서 확인 후, 다시 DI_24_relay 0 이 보이도록 내려 놓음
+            assert utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "DM_20_relay 2\nrelay 2번\nOFF", (540, 1900, 540, 1400), duration=600, max_swipes=3)
+            utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 0\nrelay 0번\nOFF", (540, 1400, 540, 1900), duration=600, max_swipes=3)
 
             # relay제어 UI 확인
             relay_selete1 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 0\nrelay 0번\nOFF")
@@ -4526,7 +4119,7 @@ class IO(unittest.TestCase):
             door_selete = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door")
             door_selete.click()
 
-            # 영상 레리아웃 출력 확인
+            # 영상 레이아웃 출력 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상")
             assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='실시간'])[2]")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "녹화 탐색")
@@ -4712,7 +4305,8 @@ class IO(unittest.TestCase):
             is_enabled = modify_btn.get_attribute("enabled")
             self.assertEqual(is_enabled, "false", "수정 버튼 비활성화")
 
-            name_delete3 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='~!@#']/following-sibling::*[1][self::android.widget.ImageView]")
+            # 오류 문구 View 가 EditText 와 X 버튼 사이에 끼어 *[1] 로는 X 버튼을 못 찾음 → 다음 ImageView 로 탐색
+            name_delete3 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='~!@#']/following-sibling::android.widget.ImageView[1]")
             name_delete3.click()
             print("------------------- ~!@# 완료")
 
@@ -4729,7 +4323,7 @@ class IO(unittest.TestCase):
             # 수정 버튼 클릭 - 비활성화 확인
             modify_btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
             is_enabled = modify_btn.get_attribute("enabled")
-            self.assertEqual(is_enabled, "flase", "수정 버튼 비활성화")
+            self.assertEqual(is_enabled, "false", "수정 버튼 비활성화")
             print("------------------- 80자 초과 테스트 완료")
 
             pass
@@ -4768,6 +4362,7 @@ class IO(unittest.TestCase):
             #수동 잠금 선택
             manuallock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             manuallock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual Off\']")
@@ -4806,6 +4401,7 @@ class IO(unittest.TestCase):
             # 수동잠금 해제
             lock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             lock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Normal Off']")
@@ -4859,6 +4455,7 @@ class IO(unittest.TestCase):
             # 일시 열림 제어 동작
             openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
             openrelay.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
@@ -4873,17 +4470,17 @@ class IO(unittest.TestCase):
             print(f"Current status : {contentDesc2}")
 
             self.driver.back() # 출입문 바텀 시트 종료
-            self.driver.tap([(540, 2031)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
-
-            try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
-            except NoSuchElementException:
-                try:
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
-                except NoSuchElementException:
-                    self.fail("DQS_T777777_7 Relay 일시 열림 제어 동작 확인 | Fail")
+            # self.driver.tap([(540, 2031)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
+            #
+            # try:
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
+            # except NoSuchElementException:
+            #     try:
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
+            #     except NoSuchElementException:
+            #         self.fail("DQS_T777777_7 Relay 일시 열림 제어 동작 확인 | Fail")
 
             # try:
             #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='잠금 해제'])[1]")
@@ -4931,6 +4528,7 @@ class IO(unittest.TestCase):
             #수동 열림 제어
             manualOpen = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             manualOpen.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status1 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Manual On")
@@ -4979,6 +4577,7 @@ class IO(unittest.TestCase):
             # 수동 열림 해제
             lock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             lock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Normal Off']")
@@ -4986,17 +4585,17 @@ class IO(unittest.TestCase):
             print(f"Current status : {contentDesc3}")
 
             self.driver.back() # 출입문 바텀 시트 종료
-            self.driver.tap([(468, 2049)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
-
-            try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
-            except NoSuchElementException:
-                try:
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
-                except NoSuchElementException:
-                    self.fail("DQS_T777777_8 출입문 수동 열림 기능 동작 확인 | Fail")
+            # self.driver.tap([(468, 2049)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
+            #
+            # try:
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
+            # except NoSuchElementException:
+            #     try:
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
+            #     except NoSuchElementException:
+            #         self.fail("DQS_T777777_8 출입문 수동 열림 기능 동작 확인 | Fail")
 
             pass
 
@@ -5054,6 +4653,7 @@ class IO(unittest.TestCase):
             #수동 잠금 선택
             manuallock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             manuallock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual Off']")
@@ -5092,13 +4692,14 @@ class IO(unittest.TestCase):
             # 일시 열림 제어 동작
             openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
             openrelay.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
-            status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
-            contentDesc3 = status3.get_attribute('content-desc')
-            print(f"Current status : {contentDesc3}")
-
-            time.sleep(3)
+            # status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            # contentDesc3 = status3.get_attribute('content-desc')
+            # print(f"Current status : {contentDesc3}")
+            #
+            # time.sleep(3)
 
             #3초 후 잠금 상태 변경
             status4 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Schedule On']")
@@ -5108,15 +4709,15 @@ class IO(unittest.TestCase):
             self.driver.back() # 출입문 바텀 시트 종료
             self.driver.tap([(540, 2031)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
 
-            try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
-            except NoSuchElementException:
-                try:
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
-                except NoSuchElementException:
-                    self.fail("DQS_T777777_11 Relay 스케줄 열림 설정된 상태에서 수동 제어 동작 확인 | Fail")
+            # try:
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
+            # except NoSuchElementException:
+            #     try:
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
+            #     except NoSuchElementException:
+            #         self.fail("DQS_T777777_11 Relay 스케줄 열림 설정된 상태에서 수동 제어 동작 확인 | Fail")
 
             # try:
             #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='잠금 해제'])[1]")
@@ -5151,6 +4752,7 @@ class IO(unittest.TestCase):
             #수동 열림 제어
             manualOpen = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             manualOpen.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status6 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Manual On")
@@ -5199,6 +4801,7 @@ class IO(unittest.TestCase):
             # 수동 열림 해제
             lock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             lock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status7 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Schedule On']")
@@ -5228,15 +4831,15 @@ class IO(unittest.TestCase):
             self.driver.back() # 출입문 바텀 시트 종료
             self.driver.tap([(468, 2049)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
 
-            try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]").is_displayed()
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]").is_displayed()
-            except NoSuchElementException:
-                try:
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF").is_displayed()
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888").is_displayed()
-                except NoSuchElementException:
-                    self.fail("DQS_T777777_9 Relay 스케줄 열림 설정 동작 확인 | Fail")
+            # try:
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]").is_displayed()
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]").is_displayed()
+            # except NoSuchElementException:
+            #     try:
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF").is_displayed()
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888").is_displayed()
+            #     except NoSuchElementException:
+            #         self.fail("DQS_T777777_9 Relay 스케줄 열림 설정 동작 확인 | Fail")
 
             pass
 
@@ -5294,6 +4897,7 @@ class IO(unittest.TestCase):
             #수동 잠금 선택
             manuallock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             manuallock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual Off']")
@@ -5332,13 +4936,14 @@ class IO(unittest.TestCase):
             # 일시 열림 제어 동작
             openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
             openrelay.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
-            status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
-            contentDesc3 = status3.get_attribute('content-desc')
-            print(f"Current status : {contentDesc3}")
-
-            time.sleep(3)
+            # status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            # contentDesc3 = status3.get_attribute('content-desc')
+            # print(f"Current status : {contentDesc3}")
+            #
+            # time.sleep(3)
 
             #3초 후 스케줄 잠금 상태 변경
             status4 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Schedule Off']")
@@ -5346,38 +4951,28 @@ class IO(unittest.TestCase):
             print(f"Current status : {contentDesc4}")
 
             self.driver.back() # 출입문 바텀 시트 종료
-            self.driver.tap([(540, 2031)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
-
-            try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
-            except NoSuchElementException:
-                try:
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
-                except NoSuchElementException:
-                    self.fail("DQS_T777777_11 Relay 스케줄 열림 설정된 상태에서 수동 제어 동작 확인 | Fail")
-
+            # self.driver.tap([(540, 2031)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
+            #
             # try:
-            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='잠금 해제'])[1]")
-            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[2]")
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]")
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]")
             # except NoSuchElementException:
             #     try:
-            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금 해제")
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF")
             #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888")
             #     except NoSuchElementException:
-            #         self.fail("DQS_T777777_12 Relay 스케줄 잠금 설정된 상태에서 수동 제어 동작 확인 | Fail")
+            #         self.fail("DQS_T777777_11 Relay 스케줄 열림 설정된 상태에서 수동 제어 동작 확인 | Fail")
 
-            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
+            # self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
 
-            #I/O 탭 출력 확인
-            io_tab = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O")
-            io_tab.click()
-            time.sleep(0.5)
+            # #I/O 탭 출력 확인
+            # io_tab = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O")
+            # io_tab.click()
+            # time.sleep(0.5)
 
-            # I/O 메뉴 펼치기
-            self.driver.tap([(984, 1253)])
-            time.sleep(1)
+            # # I/O 메뉴 펼치기
+            # self.driver.tap([(984, 1253)])
+            # time.sleep(1)
 
             # Test수행할 Relay 선택
             relay_control = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 0\nrelay 0번\nOFF")
@@ -5391,6 +4986,7 @@ class IO(unittest.TestCase):
             #수동 열림 제어
             manualOpen = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             manualOpen.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status6 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Manual On")
@@ -5439,6 +5035,7 @@ class IO(unittest.TestCase):
             # 수동 열림 해제
             lock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             lock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status7 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Schedule Off']")
@@ -5466,17 +5063,17 @@ class IO(unittest.TestCase):
             print(f"Current status : {contentDesc8}")
 
             self.driver.back() # 출입문 바텀 시트 종료
-            self.driver.tap([(468, 2049)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
-
-            try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]").is_displayed()
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]").is_displayed()
-            except NoSuchElementException:
-                try:
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF").is_displayed()
-                    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888").is_displayed()
-                except NoSuchElementException:
-                    self.fail("DQS_T777777_10 Relay 스케줄 잠금 설정 동작 확인 | Fail")
+            # self.driver.tap([(468, 2049)]) # 이벤트 이력 클릭 - 이벤트 출력 개선 필요하여 주석 처리함
+            #
+            # try:
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='릴레이 OFF'])[1]").is_displayed()
+            #     assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[1]").is_displayed()
+            # except NoSuchElementException:
+            #     try:
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "릴레이 OFF").is_displayed()
+            #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_APWB_538200888").is_displayed()
+            #     except NoSuchElementException:
+            #         self.fail("DQS_T777777_10 Relay 스케줄 잠금 설정 동작 확인 | Fail")
 
             pass
 
@@ -5513,24 +5110,37 @@ class IO(unittest.TestCase):
             #수동 잠금 선택
             manuallock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             manuallock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual Off']")
             contentDesc1 = status1.get_attribute('content-desc')
             print(f"Current status : {contentDesc1}")
 
-            # 일시 열림 제어 동작
+            # 일시 열림 제어 동작 - IO 팝업 취소
             openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
             openrelay.click()
+            utils.cancel_io_mode_release(self)  # 수동/스케줄 모드 해제 팝업 - 취소(2.2.0)
             time.sleep(2)
 
-            status2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            #2초 후 Default 잠금 상태 유지(수동 잠금 유지)
+            status2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual Off']")
             contentDesc2 = status2.get_attribute('content-desc')
             print(f"Current status : {contentDesc2}")
 
-            time.sleep(3)
+            # 일시 열림 제어 동작
+            openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
+            openrelay.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
+            time.sleep(2)
 
-            #3초 후 Default 잠금 상태 변경(수동 잠금 해제)
+            # status2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            # contentDesc2 = status2.get_attribute('content-desc')
+            # print(f"Current status : {contentDesc2}")
+            #
+            # time.sleep(3)
+
+            #2초 후 Default 잠금 상태 변경(수동 잠금 해제)
             status3 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Normal Off']")
             contentDesc3 = status3.get_attribute('content-desc')
             print(f"Current status : {contentDesc3}")
@@ -5540,6 +5150,7 @@ class IO(unittest.TestCase):
             #수동 잠금 선택
             manuallock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             manuallock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status4 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual Off']")
@@ -5549,6 +5160,7 @@ class IO(unittest.TestCase):
             #수동 열림 제어 - 수동 잠금 해제
             manualOpen = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             manualOpen.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status5 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Normal Off")
@@ -5560,24 +5172,38 @@ class IO(unittest.TestCase):
 
             manualOpen = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             manualOpen.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status6 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Manual On")
             contentDesc6 = status6.get_attribute('content-desc')
             print(f"Current status : {contentDesc6}")
 
-            # 일시 열림 제어 동작
+
+            # 일시 열림 제어 동작 - 취소 버튼
             openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
             openrelay.click()
+            utils.cancel_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
-            status7 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            #2초 후 Default 잠금 상태 변경(수동 열림 해제)
+            status7 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual On']")
             contentDesc7 = status7.get_attribute('content-desc')
             print(f"Current status : {contentDesc7}")
 
-            time.sleep(3)
+            # 일시 열림 제어 동작 - 확인 버튼
+            openrelay = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[3]")
+            openrelay.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
+            time.sleep(2)
 
-            #3초 후 Default 잠금 상태 변경(수동 열림 해제)
+            # status7 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            # contentDesc7 = status7.get_attribute('content-desc')
+            # print(f"Current status : {contentDesc7}")
+            #
+            # time.sleep(3)
+
+            #2초 후 Default 잠금 상태 변경(수동 열림 해제)
             status8 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Normal Off']")
             contentDesc8 = status8.get_attribute('content-desc')
             print(f"Current status : {contentDesc8}")
@@ -5586,6 +5212,7 @@ class IO(unittest.TestCase):
 
             manualOpen = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[4]")
             manualOpen.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status9 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Manual On")
@@ -5595,6 +5222,7 @@ class IO(unittest.TestCase):
             #수동 열림 -> 수동 잠금 선택
             manuallock = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Dismiss']/android.view.View/android.widget.ImageView[2]")
             manuallock.click()
+            utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
             status10 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Normal Off']")

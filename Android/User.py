@@ -36,6 +36,27 @@ authenticationBtn = "인증요청"
 signUpPhoneNumber = "android.widget.EditText"
 
 
+
+# Android 17 사진 선택기(com.google.android.photopicker): 위치 기반 ComposeView XPath가 바뀜
+# → "미디어 그리드" 안에서 "…에 촬영한 사진" 설명을 가진 n번째 사진 (기존 XPath의 View[5]/View[n] 순번과 동일)
+def photo_picker_item(n):
+    return f"(//android.view.View[@content-desc='미디어 그리드']//android.view.View[contains(@content-desc,'촬영한 사진')])[{n}]"
+
+
+# Android 17 사진 선택기는 다중 선택 방식: 사진을 누르면 체크만 되고 하단 "완료"를 눌러야 앱으로 돌아감
+def pick_photo(self, n):
+    self.driver.find_element(AppiumBy.XPATH, photo_picker_item(n)).click()
+    time.sleep(0.5)
+    self.driver.implicitly_wait(3)
+    try:
+        for el in self.driver.find_elements(AppiumBy.XPATH, "//*[@text='완료' or @content-desc='완료']"):
+            if el.is_displayed():
+                el.click()
+                time.sleep(1)
+                break
+    finally:
+        self.driver.implicitly_wait(10)
+
 class UserMenu(unittest.TestCase):
 
     def setUp(self):
@@ -2573,8 +2594,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aos_photo1 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[1]/android.view.View[2]/android.view.View")
-            aos_photo1.click()
+            pick_photo(self, 1)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
 
@@ -2722,8 +2742,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto1 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[1]/android.view.View[2]/android.view.View")
-            aosPhoto1.click()
+            pick_photo(self, 1)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]") #이미지 출력
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[2]") #이미지 삭제 버튼 출력
@@ -2742,8 +2761,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto2 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[2]/android.view.View[2]/android.view.View")
-            aosPhoto2.click()
+            pick_photo(self, 2)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View[2]/android.widget.ImageView[1]") #이미지 출력
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View[2]/android.widget.ImageView[2]") #이미지 삭제 버튼 출력
@@ -2824,8 +2842,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto.click()
 
             #비슴한 얼굴 이미지
-            aosPhoto1 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[7]/android.view.View[2]/android.view.View")
-            aosPhoto1.click()
+            pick_photo(self, 7)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
 
@@ -2852,8 +2869,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto.click()
 
             #정상 얼굴 이미지
-            aos_photo2 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[1]/android.view.View[2]/android.view.View")
-            aos_photo2.click()
+            pick_photo(self, 1)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
 
@@ -2880,8 +2896,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aos_photo3 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[4]/android.view.View[2]/android.view.View")
-            aos_photo3.click()
+            pick_photo(self, 4)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
 
@@ -2908,8 +2923,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aos_photo4 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[2]/android.view.View[2]/android.view.View")
-            aos_photo4.click()
+            pick_photo(self, 2)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
 
@@ -2960,8 +2974,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto1 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[1]/android.view.View[2]/android.view.View")
-            aosPhoto1.click()
+            pick_photo(self, 1)
 
             # 다음 버튼 클릭
             nextBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "다음")
@@ -3003,8 +3016,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto2 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[3]/android.view.View[2]/android.view.View")
-            aosPhoto2.click()
+            pick_photo(self, 3)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
 
@@ -3022,8 +3034,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto3 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[3]/android.view.View[2]/android.view.View")
-            aosPhoto3.click()
+            pick_photo(self, 3)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "사진 등록 실패")
             photo_Msg = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "동일한 사진은 등록할 수 없습니다.")
@@ -3049,8 +3060,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto4 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[3]/android.view.View[2]/android.view.View")
-            aosPhoto4.click()
+            pick_photo(self, 3)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "사진 등록 실패")
             photo_Msg = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "동일한 사진은 등록할 수 없습니다.")
@@ -3076,8 +3086,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto5 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[5]/android.view.View[2]/android.view.View")
-            aosPhoto5.click()
+            pick_photo(self, 5)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View[2]/android.widget.ImageView[1]") #이미지 출력
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View[2]/android.widget.ImageView[2]") #이미지 삭제 버튼 출력
@@ -3104,8 +3113,7 @@ class User_Credential(unittest.TestCase):
             seletePhoto = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "갤러리")
             seletePhoto.click()
 
-            aosPhoto6 = self.driver.find_element(AppiumBy.XPATH, "//androidx.compose.ui.platform.ComposeView/android.view.View/android.view.View/android.view.View[5]/android.view.View[8]/android.view.View[2]/android.view.View")
-            aosPhoto6.click()
+            pick_photo(self, 8)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View[2]/android.widget.ImageView[1]") #이미지 출력
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View[2]/android.widget.ImageView[2]") #이미지 삭제 버튼 출력

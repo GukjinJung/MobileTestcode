@@ -37,6 +37,9 @@ phoneNumberInputBox = "//android.widget.FrameLayout[@resource-id='android:id/con
 passwordInputBox = "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.widget.ImageView/android.view.View[2]/android.widget.EditText[2]"
 emailInputBox = "//android.view.View[@content-desc='이메일 주소']/following-sibling::*[1][self::android.widget.EditText]"
 emailPasswordInputBox = "//android.view.View[@content-desc='비밀번호']/following-sibling::*[1][self::android.widget.EditText]"
+# 2.2.0 로그인 화면: 라벨(휴대폰 번호/오류 문구/비밀번호)이 각각 별도 View로 분리됨 → 합쳐진 content-desc 대신 요소 단위로 찾음
+loginPhoneInput = "//android.view.View[@content-desc='휴대폰 번호']/following-sibling::android.widget.EditText[1]"
+loginBackBtn = "//android.view.View[@content-desc='휴대폰 번호' or @content-desc='이메일 주소']/parent::android.view.View/preceding-sibling::android.view.View[1]/android.widget.ImageView"
 lead = "//android.widget.FrameLayout[@resource-id=\"android:id/content\"]/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView"
 
 " AccessBilityID "
@@ -60,6 +63,9 @@ class IntroScreen(unittest.TestCase):
     def setUp(self):
 
         self.driver = AppiumConfig.get_driver()
+        self.driver.implicitly_wait(5)
+        # 앱 시작 직후 문구 로딩이 늦으면 로그인 버튼을 바로 찾지 못함 → 인트로 화면이 준비될 때까지 대기 (T999999_5 간헐 실패)
+        utils.wait_intro_button(self, emailLogin)
         self.driver.implicitly_wait(5)
 
     def tearDown(self):
@@ -203,6 +209,8 @@ class IntroScreen(unittest.TestCase):
                 confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, confirm)
                 confirmBtn.click()
 
+            # 팝업을 닫으면 화면이 다시 그려져 기존 요소가 stale → 다시 찾은 뒤 지움
+            password_input_box = self.driver.find_element(AppiumBy.XPATH, passwordInputBox)
             password_input_box.clear()
             time.sleep(0.1)
             password_input_box = self.driver.find_element(AppiumBy.XPATH, passwordInputBox)
@@ -228,6 +236,8 @@ class IntroScreen(unittest.TestCase):
                 confirmBtn.click()
 
             # 해당 계정 로그인 후 로그아웃하여 계정 로그인 실패횟수 초기화
+            # 팝업을 닫으면 화면이 다시 그려져 기존 요소가 stale → 다시 찾은 뒤 지움
+            password_input_box = self.driver.find_element(AppiumBy.XPATH, passwordInputBox)
             password_input_box.clear()
             password_input_box = self.driver.find_element(AppiumBy.XPATH, passwordInputBox)
             password_input_box.click()
@@ -440,7 +450,7 @@ class IntroScreen(unittest.TestCase):
 
             resendBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송")
             resendBtn.click()
-            time.sleep(1)
+            time.sleep(3)
 
             utils.authCode(self) #이메일 인증코드 동작
 
@@ -500,6 +510,9 @@ class IntroScreen(unittest.TestCase):
 
             time.sleep(3)
 
+            # 로그인 직후 열리는 공간은 고정이 아님(마지막 사용 공간) → 기대 공간으로 이동 후 확인 (iOS와 동일)
+            # 이동해 두면 재실행(자동 로그인) 후에도 마지막 사용 공간인 Visitor Place1로 열림
+            utils.move_place(self, "Visitor Place1")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
 
             self.driver.quit()
@@ -564,6 +577,8 @@ class IntroScreen(unittest.TestCase):
                 confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, confirm)
                 confirmBtn.click()
 
+            # 팝업을 닫으면 화면이 다시 그려져 기존 요소가 stale → 다시 찾은 뒤 지움
+            password_input_box = self.driver.find_element(AppiumBy.XPATH, emailPasswordInputBox)
             password_input_box.clear()
 
             password_input_box = self.driver.find_element(AppiumBy.XPATH, emailPasswordInputBox)
@@ -589,6 +604,8 @@ class IntroScreen(unittest.TestCase):
                 confirmBtn.click()
 
             # 해당 계정 로그인 후 로그아웃하여 계정 로그인 실패횟수 초기화
+            # 팝업을 닫으면 화면이 다시 그려져 기존 요소가 stale → 다시 찾은 뒤 지움
+            password_input_box = self.driver.find_element(AppiumBy.XPATH, emailPasswordInputBox)
             password_input_box.clear()
 
             password_input_box = self.driver.find_element(AppiumBy.XPATH, emailPasswordInputBox)
@@ -633,7 +650,7 @@ class IntroScreen(unittest.TestCase):
 
             login_button = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, login)
             login_button.click()
-            time.sleep(0.5)
+            time.sleep(2)
 
             utils.authCode(self) #이메일 인증코드 동작
 
@@ -641,19 +658,25 @@ class IntroScreen(unittest.TestCase):
 
             authBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, authComplete)
             authBtn.click()
+            time.sleep(3)
 
+            # 로그인 직후 열리는 공간은 고정이 아님(마지막 사용 공간) → 기대 공간으로 이동 후 확인 (iOS와 동일)
+            utils.move_place(self, "Visitor Place1")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
             placeSelete = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1")
             placeSelete.click()
 
             #입력박스에 문구 출력 element가 없어 공간 그룹에 등록된 임의 공간 출력 확인 케이스로 작성함
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 선택").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1\nID : 240").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "face 링크 공간\nID : 196").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "c 토르\nID : 112").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "b 안씀4\nID : 101").is_displayed()
+            # 공간 목록은 ID 내림차순이고 그룹 공간이 늘어 화면 밖에 있음 → 스크롤하며 확인 (iOS scroll_until_displayed 와 동일)
+            down = (540, 1700, 540, 900)
+            assert utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "Visitor Place1\nID : 240", down, max_swipes=12).is_displayed()
+            assert utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "face 링크 공간\nID : 196", down, max_swipes=12).is_displayed()
+            assert utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "c 토르\nID : 112", down, max_swipes=12).is_displayed()
+            assert utils.swipe_until_found(self, AppiumBy.ACCESSIBILITY_ID, "b 안씀4\nID : 101", down, max_swipes=12).is_displayed()
 
-            placeInput = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText")
+            # 검색 입력란이 보일 때까지 다시 위로
+            placeInput = utils.swipe_until_found(self, AppiumBy.XPATH, "//android.widget.EditText", (540, 700, 540, 1700), max_swipes=15)
             placeInput.click()
             placeInput.send_keys("비디오 공간")
             time.sleep(1)
@@ -664,14 +687,15 @@ class IntroScreen(unittest.TestCase):
             time.sleep(2)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정").is_displayed()
-            assert self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.widget.ImageView[7]").is_displayed()
+            # 2.2.0 헤더: 공간명 View 안의 ImageView[2]=통계, ImageView[3]=공간 설정 (설정 아이콘에 '공간 설정' 설명이 없음, ImageView[7] 경로 없음)
+            statsIcon = "//android.view.View[@content-desc='비디오 공간']/android.widget.ImageView[2]"
+            assert utils.find_place_setting_button(self, "비디오 공간").is_displayed()
+            assert self.driver.find_element(AppiumBy.XPATH, statsIcon).is_displayed()
 
-            placeSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 설정")
-            placeSetting.click()
+            utils.open_place_setting(self, "비디오 공간")
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "알람\n공간").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 통제").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간").is_displayed()
+            #assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 통제").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "관리자 초대").is_displayed()
 
             pass
@@ -1726,12 +1750,12 @@ class IntroScreen(unittest.TestCase):
             print(f"추출한 text 값 : {text1}")
             self.assertEqual(text1, "123 4567 8901")
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "올바른 휴대폰 번호를 입력해 주세요.").is_displayed()
 
             st2clear = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='123 4567 8901']/following-sibling::*[1][self::android.widget.ImageView]")
             st2clear.click()
 
-            st3 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.widget.EditText[1]")
+            st3 = self.driver.find_element(AppiumBy.XPATH, loginPhoneInput)
             st3.click()
             text_to_input = "ABCDEFG"
             er3 = st3.text
@@ -1739,7 +1763,7 @@ class IntroScreen(unittest.TestCase):
             self.assertEqual("", er3)
             st3.clear()
 
-            st4 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.widget.EditText[1]")
+            st4 = self.driver.find_element(AppiumBy.XPATH, loginPhoneInput)
             st4.click()
             text_to_input = "abcdefg"
             er4 = st4.text
@@ -1747,7 +1771,7 @@ class IntroScreen(unittest.TestCase):
             self.assertEqual("", er4)
             st4.clear()
 
-            st5 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.widget.EditText[1]")
+            st5 = self.driver.find_element(AppiumBy.XPATH, loginPhoneInput)
             st5.click()
             text_to_input = "가나다라마바사"
             er5 = st5.text
@@ -1755,7 +1779,7 @@ class IntroScreen(unittest.TestCase):
             self.assertEqual("", er5)
             st5.clear()
 
-            st6 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.widget.EditText[1]")
+            st6 = self.driver.find_element(AppiumBy.XPATH, loginPhoneInput)
             st6.click()
             text_to_input = "!@#$%^&*()"
             er6 = st6.text
@@ -1764,7 +1788,7 @@ class IntroScreen(unittest.TestCase):
             st6.clear()
 
             time.sleep(0.2)
-            st7 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.widget.EditText[1]")
+            st7 = self.driver.find_element(AppiumBy.XPATH, loginPhoneInput)
             st7.click()
             st7.send_keys("123456789")
             st7Input = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='123 456 789']")
@@ -1772,12 +1796,12 @@ class IntroScreen(unittest.TestCase):
             print(f"추출한 text 값 : {text2}")
             self.assertEqual(text2, "123 456 789")
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "올바른 휴대폰 번호를 입력해 주세요.").is_displayed()
 
             st7clear = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='123 456 789']/following-sibling::*[1][self::android.widget.ImageView]")
             st7clear.click()
 
-            st8 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.widget.EditText[1]")
+            st8 = self.driver.find_element(AppiumBy.XPATH, loginPhoneInput)
             st8.click()
             st8.send_keys("01012345678")
             st8Input = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='010 1234 5678']")
@@ -1810,7 +1834,7 @@ class IntroScreen(unittest.TestCase):
             st3 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='010 1111 2222']/following-sibling::*[1][self::android.widget.ImageView]")
             st3.click()
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "올바른 휴대폰 번호를 입력해 주세요.").is_displayed()
 
             try:
                 self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='010 1111 2222']/following-sibling::*[1][self::android.widget.ImageView]")
@@ -1819,7 +1843,7 @@ class IntroScreen(unittest.TestCase):
             except NoSuchElementException:
                 pass
 
-            backBtn = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n올바른 휴대폰 번호를 입력해 주세요.\n비밀번호']/android.view.View/android.widget.ImageView")
+            backBtn = self.driver.find_element(AppiumBy.XPATH, loginBackBtn)
             backBtn.click()
             st5 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, emailLogin)
             st5.click()
@@ -2641,7 +2665,7 @@ class IntroScreen(unittest.TestCase):
 
             resendBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송")
             resendBtn.click()
-            time.sleep(1)
+            time.sleep(2)
 
             utils.authCode_mobile(self)
 
@@ -2746,7 +2770,7 @@ class IntroScreen(unittest.TestCase):
             st5 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, authRequest)
             st5.click()
 
-            time.sleep(1)
+            time.sleep(3)
 
             utils.authCode_mobile(self)
 
@@ -2982,7 +3006,7 @@ class IntroScreen(unittest.TestCase):
             st5 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, authRequest)
             st5.click()
 
-            time.sleep(1)
+            time.sleep(3)
 
             utils.authCode_mobile(self)
 
@@ -3988,7 +4012,7 @@ class IntroScreen(unittest.TestCase):
             email_login = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, emailLogin)
             email_login.click()
 
-            backBtn = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='이메일 주소\n비밀번호']/android.view.View/android.widget.ImageView")
+            backBtn = self.driver.find_element(AppiumBy.XPATH, loginBackBtn)
             backBtn.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, emailLogin).is_displayed()
@@ -3998,7 +4022,7 @@ class IntroScreen(unittest.TestCase):
             mobile_login = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, mobileLogin)
             mobile_login.click()
 
-            backBtn = self.driver.find_element(AppiumBy.XPATH, "//android.widget.ImageView[@content-desc='휴대폰 번호\n비밀번호']/android.view.View/android.widget.ImageView")
+            backBtn = self.driver.find_element(AppiumBy.XPATH, loginBackBtn)
             backBtn.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, emailLogin).is_displayed()

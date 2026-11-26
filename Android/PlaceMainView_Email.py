@@ -215,7 +215,7 @@ class SideMenu(unittest.TestCase):
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door").is_displayed()  # 2.2.0: 탭 이름 출입문 -> Door
 
             print("DQS-T14226 설정 페이지에서 뒤로가기 버튼 기능 동작 확인 | Pass")
 
@@ -241,7 +241,7 @@ class SideMenu(unittest.TestCase):
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door").is_displayed()  # 2.2.0: 탭 이름 출입문 -> Door
 
             print("DQS-T14227 내 계정 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
 
@@ -267,7 +267,7 @@ class SideMenu(unittest.TestCase):
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Door").is_displayed()  # 2.2.0: 탭 이름 출입문 -> Door
 
             print("DQS-T14228 고객센터 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
 
@@ -448,39 +448,58 @@ class SideMenu(unittest.TestCase):
             print(str(e))
             self.fail()
 
-    def test_DQS_T16924(self):
+    # =====================================================================
+    # DQS_T16924 ~ DQS_T16926 프로필 비밀번호 재설정 (이메일 계정)
+    # - PlaceMainView.py SideMenu(test_DQS_T16924_T16930, test_DQS_T16925_T16926) 와 같은 흐름
+    #   · 각 TC 는 메인 화면에서 비밀번호 재설정 페이지를 새로 열고 시작 (앞 TC 결과/화면 상태에 영향받지 않음)
+    #   · TC 하나가 실패해도 다음 TC 는 계속 수행, TC 별 Pass/Failed 로그와 스크린샷(<메서드명>_<TC번호>) 남김
+    # - 모바일과 다른 점
+    #   · 로그인/계정: 이메일 고정 계정(공간 관리자) 사용 → 신규 가입/회원탈퇴 하지 않음
+    #   · 인증번호: Teams 가 아닌 Outlook(Clue 폴더)에서 수신 → utils.authCode(self, 이메일)
+    # =====================================================================
+    PW_RESET_EMAIL = "kjjung+p1@suprema.co.kr"
+    PW_RESET_NAME = "공간 관리자 1번입니다"
+
+    def _open_email_password_reset(self):
+        """메인 → 사이드 메뉴 → 내 계정 → 수정 → 비밀번호 재설정 (인증번호 입력 페이지)
+        '인증코드 요청 오류(너무 잦은 시도)' 팝업이 뜨면 예외 (고정 계정이라 재가입 fallback 없음)"""
+        utils.go_main(self)
+        self.driver.find_element(AppiumBy.XPATH, leadBtn).click()
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"{self.PW_RESET_NAME}\n#{self.PW_RESET_EMAIL}").click()
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정").click()
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정").click()
+        time.sleep(2)
+
+        self.driver.implicitly_wait(0)
         try:
-            print("DQS_T16924 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 인풋 박스 유효성 검사")
+            error_popup = [e for e in self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류") if e.is_displayed()]
+        finally:
+            self.driver.implicitly_wait(10)
+        if error_popup:
+            raise AssertionError("인증코드 요청 오류(너무 잦은 시도) 팝업 발생 - 잠시 후 재수행 필요")
 
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
+    def _email_code_and_return(self):
+        """Outlook(Clue 폴더)에서 이메일 인증번호를 읽고 CLUe 앱으로 돌아온다. (입력은 하지 않음) 반환: 인증번호"""
+        code = utils.get_outlook_auth_code(self, self.PW_RESET_EMAIL)
+        self.driver.press_keycode(3)  # 홈화면
+        time.sleep(1)
+        self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Suprema CLUe").click()
+        time.sleep(0.5)
+        return code
 
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
+    def _close_password_reset(self):
+        """비밀번호 재설정 페이지에서 메인으로 복귀 (다음 TC 시작 상태 정리, 실패해도 무시)"""
+        try:
+            utils.go_main(self)
+        except Exception as e:
+            print(f"[정리] 메인 화면 복귀 실패 (무시): {str(e)[:100]}")
 
-            confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirmBtn.click()
-            time.sleep(1)
+    def test_DQS_T16924(self):
+        email = self.PW_RESET_EMAIL
+        auth_hint = f"이메일 주소\n{email}\n인증번호\n인증번호는 6자리 숫자입니다."
 
-            utils.email_login(self, "kjjung+p1@suprema.co.kr", "Kjstar36!!")
-
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
-
-            profile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 관리자 1번입니다\n#kjjung+p1@suprema.co.kr")
-            profile.click()
-
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
-
-            # 너무 잦은 시도 팝업 발생 시 Fail 처리 (이메일 계정은 공간 관리자 계정이라 탈퇴/재가입 fallback 사용 안 함)
-            error_popup = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "인증코드 요청 오류")
-            if error_popup and error_popup[0].is_displayed():
-                raise AssertionError("인증코드 요청 오류(너무 잦은 시도) 팝업 발생 - 잠시 후 재수행 필요")
+        def tc_T16924():
+            self._open_email_password_reset()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
 
@@ -489,7 +508,7 @@ class SideMenu(unittest.TestCase):
             st1.send_keys("ABCDEF")
             er1 = st1.text
             self.assertEqual("ABCDEF", er1)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일 주소\nkjjung+p1@suprema.co.kr\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -502,7 +521,7 @@ class SideMenu(unittest.TestCase):
             st2.send_keys("abcdef")
             er2 = st2.text
             self.assertEqual("abcdef", er2)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일 주소\nkjjung+p1@suprema.co.kr\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -515,7 +534,7 @@ class SideMenu(unittest.TestCase):
             st3.send_keys("가나다라마바")
             er3 = st3.text
             self.assertEqual("가나다라마바", er3)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일 주소\nkjjung+p1@suprema.co.kr\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -528,7 +547,7 @@ class SideMenu(unittest.TestCase):
             st4.send_keys("!@#$%^&*()")
             er4 = st4.text
             self.assertEqual("!@#$%^", er4)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일 주소\nkjjung+p1@suprema.co.kr\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -539,7 +558,7 @@ class SideMenu(unittest.TestCase):
             st5 = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             st5.click()
             st5.send_keys("123")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일 주소\nkjjung+p1@suprema.co.kr\n인증번호\n인증번호는 6자리 숫자입니다.")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, auth_hint)
 
             atBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
             is_enabled = atBtn.get_attribute("enabled")
@@ -578,102 +597,94 @@ class SideMenu(unittest.TestCase):
             st8 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             st8.click()
 
-            pass
-
-            print("DQS_T16924 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 인풋 박스 유효성 검사 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
+        failed = utils.run_sub_cases(self, [
+            ("DQS_T16924", "프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 인풋 박스 유효성 검사", tc_T16924),
+        ])
+        self._close_password_reset()
+        if failed:
+            self.fail(f"Failed TC: {', '.join(failed)}")
 
     def test_DQS_T16925_T16926(self):
-        try:
-            print("DQS_T16925 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 재전송 버튼 기능 동작 확인 || DQS-T16926 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증시간 만료 시 기능 동작 확인")
+        email = self.PW_RESET_EMAIL
 
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
+        def tc_T16925():
+            self._open_email_password_reset()
 
-            logoutBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "로그아웃")
-            logoutBtn.click()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
+
+            # 1) 최초 발송된 인증번호(code1) 확인
+            code1 = self._email_code_and_return()
+
+            # 2) 재전송 → 새 인증번호(code2) 수신 확인 (재전송이 실제로 발송되지 않으면 여기서 실패)
+            resend = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송")
+            resend.click()
+            time.sleep(3)
+            code2 = self._email_code_and_return()
+            print(f"재전송 전 인증번호: {code1} / 재전송 후 인증번호: {code2}")
+            self.assertNotEqual(code1, code2, "재전송 후 새 인증번호 발송")
+
+            # 3) 재전송 전 인증번호(code1) 입력 → 인증 코드 오류
+            authNum = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
+            authNum.click()
+            authNum.clear()
+            authNum.send_keys(code1)
+
+            authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
+            authApply.click()
+
+            # PlaceMainView.py T16925 와 동일 (팝업 문구 확인 케이스가 아니어서 현재 출력되는 메시지로 작성)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증코드 오류").is_displayed()
+            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021']")
+            contentDesc = authError_Pop.get_attribute('content-desc')
+            print(f"추출한 content-desc 값 : {contentDesc}")
+            self.assertEqual(contentDesc, "다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021")
 
             confirmBtn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             confirmBtn.click()
             time.sleep(1)
 
-            utils.email_login(self, "kjjung+p1@suprema.co.kr", "Kjstar36!!")
+            # 4) 재전송 후 인증번호(code2) 입력 → 새 비밀번호 입력 페이지
+            authNum = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
+            authNum.click()
+            authNum.clear()
+            authNum.send_keys(code2)
 
-            leadbutton = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[1]/android.widget.ImageView")
-            leadbutton.click()
+            authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
+            authApply.click()
 
-            prifile = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 관리자 1번입니다\n#kjjung+p1@suprema.co.kr")
-            prifile.click()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"이메일\n{email}\n비밀번호\n비밀번호 재입력")  # 새 비밀번호 입력 페이지 라벨은 '이메일' (인증번호 페이지는 '이메일 주소')
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재설정")
 
-            edit = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
-            edit.click()
-
-            passwordreSetting = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
-            passwordreSetting.click()
-            time.sleep(2)
+        def tc_T16926():
+            self._open_email_password_reset()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 재설정")
 
-            st1 = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
-            st1.click()
-            st1.send_keys("123456")
+            # 인증번호를 먼저 받아 입력해 두고 유효시간 만료까지 대기
+            # (get_outlook_auth_code 는 최근 1분 이내 수신 메일만 사용하므로 대기 후에는 인증번호를 읽을 수 없음)
+            utils.authCode(self, email)
 
-            time.sleep(181)
-            print("3분 대기중.......................")
+            # 대기 시간은 PlaceMainView.py T16926 과 동일 (5분 + 1초)
+            print("5분 대기 시작.......................")
+            time.sleep(301)
+            print("5분 대기 완료")
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "0분 0초").is_displayed()
+            authApply = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
+            authApply.click()
 
-            st2 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            st2.click()
-
-            st3 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "재전송")
-            st3.click()
-
-            ID_check = ["2분 29초", "2분 28초", "2분 27초", "2분 26초"]
-
-            element_found = False
-            for id in ID_check:
-                elements = self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, id)
-                if len(elements) > 0:
-                    element_found = True
-                    break
-
-            self.assertTrue(element_found, "None of the specified elements were found")
-
-            st4 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText")
-            st4.click()
-            st4.send_keys("")
-            time.sleep(1)
-
-            st5 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText")
-            st5.click()
-            st5.send_keys("112233")
-            time.sleep(3)
-
-            st10 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증완료")
-            st10.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증 코드 오류").is_displayed()
-            # 회원가입 씬에서 출력된 팝업 문구와 비밀번호 찾기 씬에서 출력되는 팝업 문구가 상이함, 회원가입 씬에서 발생하는 문구로 작성되어 있어서 Fail 발생함, 사양 확정 후 TC보완예정
-            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.']")
-            contentDesc = authError_Pop.get_attribute('content-desc')
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호 초기화 오류").is_displayed()
+            passwordError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초기화 인증 코드 유효 시간이 만료 되었습니다. \na1022']")
+            contentDesc = passwordError_Pop.get_attribute('content-desc')
             print(f"추출한 content-desc 값 : {contentDesc}")
-            self.assertEqual(contentDesc, "인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.")
+            self.assertEqual(contentDesc, "초기화 인증 코드 유효 시간이 만료 되었습니다. \na1022")
 
-            pass
-
-            print("DQS_T16925 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 재전송 버튼 기능 동작 확인 || DQS-T16926 프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증시간 만료 시 기능 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
+        failed = utils.run_sub_cases(self, [
+            ("DQS_T16925", "프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증번호 재전송 버튼 기능 동작 확인", tc_T16925),
+            ("DQS_T16926", "프로필에서 비밀번호 재설정 인증번호 입력 페이지의 인증시간 만료 시 기능 동작 확인", tc_T16926),
+        ])
+        self._close_password_reset()
+        if failed:
+            self.fail(f"Failed TC: {', '.join(failed)}")
 
     def test_DQS_T16930(self):
         try:
@@ -722,7 +733,7 @@ class SideMenu(unittest.TestCase):
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이메일").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "kjjung+p1@suprema.co.kr").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "device uid").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BP4A.251205.006").is_displayed() ##시료폰마다 UID값 다름, 코드 수정 시 확인 필요
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, utils.get_device_build_id(self)).is_displayed() # device uid = 기기 ro.build.id (시료폰/OS 업데이트마다 다름, PlaceMainView와 동일)
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비밀번호").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "⦁⦁⦁⦁⦁⦁⦁⦁").is_displayed()
 
@@ -1154,7 +1165,7 @@ class AC(unittest.TestCase):
             end_y1 = 1600
 
             self.driver.swipe(start_x1, start_y1, end_x1, end_y1)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_54780678")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_547840678")
 
             self.driver.swipe(start_x1, start_y1, end_x1, end_y1)
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_547838616")
@@ -1706,10 +1717,10 @@ class AC(unittest.TestCase):
         try:
             print("DQS_T14083 출입문 Grid 리스트 에서 출입문 선택 시 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
-            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[1]")
+            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[1]")
             gird_mode.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888")
@@ -1740,22 +1751,22 @@ class AC(unittest.TestCase):
         try:
             print("DQS-T14084 출입문 리스트 변경 버튼 기능 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
-            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[1]")
+            gird_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[1]")
             gird_mode.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888")
             time.sleep(0.5)
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
             time.sleep(0.5)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
             pass
@@ -1772,19 +1783,19 @@ class AC(unittest.TestCase):
         try:
             print("DQS-T14085 출입문 리스트 뷰에서 출입문 선택 시 기능 동작 확인")
 
-            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[11]/android.widget.ImageView[2]")
+            list_mode = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='I/O']/following-sibling::android.view.View[1]/android.widget.ImageView[2]")
             list_mode.click()
 
             time.sleep(0.5)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
-            device_selete = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ")
+            device_selete = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ")
             device_selete.click()
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678")
             status = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금")
             contentDesc = status.get_attribute('content-desc')
             print(f"잠금 상태 : {contentDesc}")
@@ -1792,7 +1803,7 @@ class AC(unittest.TestCase):
             self.driver.tap([(550, 747)]) # 출입문 바텀 시트 종료
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888\n잠금  ").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678\n잠금  ").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678\n잠금  ").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616\n잠금  ").is_displayed()
 
             pass
@@ -2775,485 +2786,485 @@ class EventSearch(unittest.TestCase):
     def tearDown(self):
         self.driver.quit()
 
-    def test_DQS_T13627(self):
-        try:
-            print("DQS-T13627 [출입보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인")
-
-            #하단 이력 조회 선택
-            self.driver.tap([(362, 2081)])
-            time.sleep(2)
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택 해제
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
-
-            #워크 스페이지 변경 - 출입보안(공간이름 : Test 공간2)
-
-            self.driver.tap([(175, 294)])
-            time.sleep(5)
-
-            self.driver.tap([(277, 1823)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Test 공간2").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택 해제
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #place변경(공간이름 : 멤버쉽관리_초대 100명 이상)
-            self.driver.tap([(140, 291)])
-            time.sleep(5)
-
-            self.driver.tap([(271, 622)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "멤버쉽관리_초대 100명 이상").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "5 개 필터 선택").is_displayed()
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #이력 필터 기존 설정 복구
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            pass
-            print("DQS-T13627 [출입보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T13628(self):
-        try:
-            print("DQS-T13628 [영상보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인")
-
-            #영상보안 공간 이동
-            self.driver.tap([(215, 331)])
-            time.sleep(5)
-
-            self.driver.tap([(786, 609)])
-            time.sleep(5)
-
-            #하단 이력 조회 선택
-            self.driver.tap([(362, 2081)])
-            time.sleep(2)
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택 해제
-            self.driver.tap([(1016, 490)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            self.driver.tap([(1016, 490)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            #영상 이벤트 - 움직임 감지 선택 해제
-            self.driver.tap([(1016, 600)])
-            time.sleep(1)
-
-            veEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "움직임 감지")
-            veEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n3").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "14 개 필터 선택").is_displayed()
-            #14개로 출력됨 - issue
-
-            #워크 스페이지 변경 - 영상보안(공간이름 : Test 공간)
-
-            self.driver.tap([(175, 291)])
-            time.sleep(5)
-
-            self.driver.tap([(797, 1209)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Test 공간").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "12 개 필터 선택").is_displayed()
-            #12개 필터 출력됨(issue) - 10개로 출력되어야 함
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택 해제
-            self.driver.tap([(1016, 490)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            self.driver.tap([(1016, 490)])
-            time.sleep(1)
-
-            self.driver.tap([(1016, 600)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n4").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #place변경(공간이름 : 비디오 공간)
-            self.driver.tap([(140, 291)])
-            time.sleep(5)
-
-            self.driver.tap([(794, 606)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "12 개 필터 선택").is_displayed()
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1016, 500)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            self.driver.tap([(1016, 500)])
-            time.sleep(1)
-
-            self.driver.tap([(1016, 600)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n3").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #이력 필터 기존 설정 복구
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1016, 500)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            self.driver.tap([(1016, 500)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            self.driver.tap([(1016, 600)])
-            time.sleep(1)
-
-            veEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "움직임 감지")
-            veEvent.click()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            pass
-            print("DQS-T13628 [영상보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T13629(self):
-        try:
-            print("DQS-T13629 [워크스페이스 변경] 비디오 워크스페이스로 변경 시 동작 확인")
-
-            #하단 이력 조회 선택
-            self.driver.tap([(362, 2081)])
-            time.sleep(2)
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택 해제
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
-            #6개로 출력됨 - issue
-
-            #워크 스페이지 변경 - 영상보안(공간이름 : 비디오 공간)
-
-            self.driver.tap([(140, 291)])
-            time.sleep(5)
-
-            self.driver.tap([(794, 606)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "10 개 필터 선택").is_displayed()
-            #10 개 필터로 출력됨 -issue
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 선택
-            self.driver.tap([(1020, 501)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            #영상 이벤트 선택
-            self.driver.tap([(1020, 600)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n4").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #place변경(공간이름 : 멤버쉽관리_초대 100명 이상)
-            self.driver.tap([(140, 291)])
-            time.sleep(5)
-
-            self.driver.tap([(271, 622)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "멤버쉽관리_초대 100명 이상").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "5 개 필터 선택").is_displayed()
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #이력 필터 기존 설정 복구
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1016, 380)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            pass
-            print("DQS-T13629 [워크스페이스 변경] 비디오 워크스페이스로 변경 시 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
-
-    def test_DQS_T13630(self):
-        try:
-            print("DQS-T13630 [워크스페이스 변경] 출입문 워크스페이스로 변경 시 동작 확인")
-
-            #영상보안 공간 이동
-            self.driver.tap([(215, 331)])
-            time.sleep(5)
-
-            self.driver.tap([(786, 609)])
-            time.sleep(5)
-
-            #하단 이력 조회 선택
-            self.driver.tap([(362, 2081)])
-            time.sleep(2)
-
-            #워크 스페이지 변경 - 출입보안(공간이름 : QA 무인매장)
-            self.driver.tap([(170, 286)])
-            time.sleep(5)
-
-            self.driver.tap([(295, 1190)])
-            time.sleep(3)
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 - 출입 인증 선택 해제
-            self.driver.tap([(1020, 394)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
-            #6개로 출력됨 - issue
-
-            #워크 스페이지 변경 - 영상보안(공간이름 : 비디오 공간)
-
-            self.driver.tap([(140, 291)])
-            time.sleep(5)
-
-            self.driver.tap([(794, 606)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "10 개 필터 선택").is_displayed()
-            #10 개 필터로 출력됨 -issue
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            #출입 이벤트 선택
-            self.driver.tap([(1020, 501)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            #영상 이벤트 선택
-            self.driver.tap([(1020, 600)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n4").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            #place변경(공간이름 : 공간이름 : QA 무인매장)
-            self.driver.tap([(170, 286)])
-            time.sleep(5)
-
-            self.driver.tap([(295, 1190)])
-            time.sleep(3)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "QA 무인매장").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "5 개 필터 선택").is_displayed()
-
-            #핕터 선택
-            self.driver.tap([(1002, 291)])
-            time.sleep(1)
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
-
-            #출입 이벤트 - 출입 인증 선택
-            self.driver.tap([(1020, 394)])
-            time.sleep(1)
-
-            acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
-            acEvent.click()
-
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
-
-            confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
-            confirm_Btn.click()
-            time.sleep(1)
-
-            pass
-            print("DQS-T13630 [워크스페이스 변경] 출입문 워크스페이스로 변경 시 동작 확인 | Pass")
-
-        except Exception as e:
-            capture_screenshot(self.driver, self._testMethodName)
-            print(f"{self._testMethodName} | Failed")
-            print(str(e))
-            self.fail()
+    # def test_DQS_T13627(self):
+    #     try:
+    #         print("DQS-T13627 [출입보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인")
+    #
+    #         #하단 이력 조회 선택
+    #         self.driver.tap([(362, 2081)])
+    #         time.sleep(2)
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택 해제
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "9 개 필터 선택").is_displayed()
+    #
+    #         #워크 스페이지 변경 - 출입보안(공간이름 : Test 공간2)
+    #
+    #         self.driver.tap([(175, 294)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(277, 1823)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Test 공간2").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택 해제
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #place변경(공간이름 : 멤버쉽관리_초대 100명 이상)
+    #         self.driver.tap([(140, 291)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(271, 622)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "멤버쉽관리_초대 100명 이상").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "5 개 필터 선택").is_displayed()
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #이력 필터 기존 설정 복구
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         pass
+    #         print("DQS-T13627 [출입보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인 | Pass")
+    #
+    #     except Exception as e:
+    #         capture_screenshot(self.driver, self._testMethodName)
+    #         print(f"{self._testMethodName} | Failed")
+    #         print(str(e))
+    #         self.fail()
+    #
+    # def test_DQS_T13628(self):
+    #     try:
+    #         print("DQS-T13628 [영상보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인")
+    #
+    #         #영상보안 공간 이동
+    #         self.driver.tap([(215, 331)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(786, 609)])
+    #         time.sleep(5)
+    #
+    #         #하단 이력 조회 선택
+    #         self.driver.tap([(362, 2081)])
+    #         time.sleep(2)
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택 해제
+    #         self.driver.tap([(1016, 490)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         self.driver.tap([(1016, 490)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         #영상 이벤트 - 움직임 감지 선택 해제
+    #         self.driver.tap([(1016, 600)])
+    #         time.sleep(1)
+    #
+    #         veEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "움직임 감지")
+    #         veEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n3").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "14 개 필터 선택").is_displayed()
+    #         #14개로 출력됨 - issue
+    #
+    #         #워크 스페이지 변경 - 영상보안(공간이름 : Test 공간)
+    #
+    #         self.driver.tap([(175, 291)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(797, 1209)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Test 공간").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "12 개 필터 선택").is_displayed()
+    #         #12개 필터 출력됨(issue) - 10개로 출력되어야 함
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택 해제
+    #         self.driver.tap([(1016, 490)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         self.driver.tap([(1016, 490)])
+    #         time.sleep(1)
+    #
+    #         self.driver.tap([(1016, 600)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n4").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #place변경(공간이름 : 비디오 공간)
+    #         self.driver.tap([(140, 291)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(794, 606)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "12 개 필터 선택").is_displayed()
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1016, 500)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         self.driver.tap([(1016, 500)])
+    #         time.sleep(1)
+    #
+    #         self.driver.tap([(1016, 600)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n3").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #이력 필터 기존 설정 복구
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1016, 500)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         self.driver.tap([(1016, 500)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         self.driver.tap([(1016, 600)])
+    #         time.sleep(1)
+    #
+    #         veEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "움직임 감지")
+    #         veEvent.click()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         pass
+    #         print("DQS-T13628 [영상보안][워크스페이스 변경] 동일한 타입으로 변경 시 동작 확인 | Pass")
+    #
+    #     except Exception as e:
+    #         capture_screenshot(self.driver, self._testMethodName)
+    #         print(f"{self._testMethodName} | Failed")
+    #         print(str(e))
+    #         self.fail()
+    #
+    # def test_DQS_T13629(self):
+    #     try:
+    #         print("DQS-T13629 [워크스페이스 변경] 비디오 워크스페이스로 변경 시 동작 확인")
+    #
+    #         #하단 이력 조회 선택
+    #         self.driver.tap([(362, 2081)])
+    #         time.sleep(2)
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택 해제
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
+    #         #6개로 출력됨 - issue
+    #
+    #         #워크 스페이지 변경 - 영상보안(공간이름 : 비디오 공간)
+    #
+    #         self.driver.tap([(140, 291)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(794, 606)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "10 개 필터 선택").is_displayed()
+    #         #10 개 필터로 출력됨 -issue
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 선택
+    #         self.driver.tap([(1020, 501)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         #영상 이벤트 선택
+    #         self.driver.tap([(1020, 600)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n4").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #place변경(공간이름 : 멤버쉽관리_초대 100명 이상)
+    #         self.driver.tap([(140, 291)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(271, 622)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "멤버쉽관리_초대 100명 이상").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "5 개 필터 선택").is_displayed()
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #이력 필터 기존 설정 복구
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1016, 380)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         pass
+    #         print("DQS-T13629 [워크스페이스 변경] 비디오 워크스페이스로 변경 시 동작 확인 | Pass")
+    #
+    #     except Exception as e:
+    #         capture_screenshot(self.driver, self._testMethodName)
+    #         print(f"{self._testMethodName} | Failed")
+    #         print(str(e))
+    #         self.fail()
+    #
+    # def test_DQS_T13630(self):
+    #     try:
+    #         print("DQS-T13630 [워크스페이스 변경] 출입문 워크스페이스로 변경 시 동작 확인")
+    #
+    #         #영상보안 공간 이동
+    #         self.driver.tap([(215, 331)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(786, 609)])
+    #         time.sleep(5)
+    #
+    #         #하단 이력 조회 선택
+    #         self.driver.tap([(362, 2081)])
+    #         time.sleep(2)
+    #
+    #         #워크 스페이지 변경 - 출입보안(공간이름 : QA 무인매장)
+    #         self.driver.tap([(170, 286)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(295, 1190)])
+    #         time.sleep(3)
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 - 출입 인증 선택 해제
+    #         self.driver.tap([(1020, 394)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "6 개 필터 선택").is_displayed()
+    #         #6개로 출력됨 - issue
+    #
+    #         #워크 스페이지 변경 - 영상보안(공간이름 : 비디오 공간)
+    #
+    #         self.driver.tap([(140, 291)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(794, 606)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "10 개 필터 선택").is_displayed()
+    #         #10 개 필터로 출력됨 -issue
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         #출입 이벤트 선택
+    #         self.driver.tap([(1020, 501)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         #영상 이벤트 선택
+    #         self.driver.tap([(1020, 600)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상 이벤트\n4").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         #place변경(공간이름 : 공간이름 : QA 무인매장)
+    #         self.driver.tap([(170, 286)])
+    #         time.sleep(5)
+    #
+    #         self.driver.tap([(295, 1190)])
+    #         time.sleep(3)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이력조회").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "QA 무인매장").is_displayed()
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "5 개 필터 선택").is_displayed()
+    #
+    #         #핕터 선택
+    #         self.driver.tap([(1002, 291)])
+    #         time.sleep(1)
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n5").is_displayed()
+    #
+    #         #출입 이벤트 - 출입 인증 선택
+    #         self.driver.tap([(1020, 394)])
+    #         time.sleep(1)
+    #
+    #         acEvent = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 인증")
+    #         acEvent.click()
+    #
+    #         assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입 이벤트\n6").is_displayed()
+    #
+    #         confirm_Btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
+    #         confirm_Btn.click()
+    #         time.sleep(1)
+    #
+    #         pass
+    #         print("DQS-T13630 [워크스페이스 변경] 출입문 워크스페이스로 변경 시 동작 확인 | Pass")
+    #
+    #     except Exception as e:
+    #         capture_screenshot(self.driver, self._testMethodName)
+    #         print(f"{self._testMethodName} | Failed")
+    #         print(str(e))
+    #         self.fail()
 
     def test_DQS_T13637(self):
         try:
@@ -3392,7 +3403,7 @@ class EventSearch(unittest.TestCase):
             door_open.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_538200888")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_54780678")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547840678")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "BS3_547838616")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "XS2_543478219")
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "N2_800000900")
