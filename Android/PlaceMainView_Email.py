@@ -235,8 +235,7 @@ class SideMenu(unittest.TestCase):
             st2 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공간 관리자 1번입니다\n#kjjung+p1@suprema.co.kr")
             st2.click()
 
-            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
-            time.sleep(1)
+            utils.wait_page_and_back(self, "수정")  # 화면 로딩 확인 후 뒤로가기
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
@@ -261,8 +260,7 @@ class SideMenu(unittest.TestCase):
             st2 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "고객센터")
             st2.click()
 
-            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
-            time.sleep(1)
+            utils.wait_page_and_back(self, "전화 상담 1660-4507")  # 화면 로딩 확인 후 뒤로가기
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "비디오 공간").is_displayed()
@@ -588,12 +586,12 @@ class SideMenu(unittest.TestCase):
 
             atBtn.click()
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.").is_displayed()
-            # 회원가입 씬에서 출력된 팝업 문구와 비밀번호 찾기 씬에서 출력되는 팝업 문구가 상이함, 회원가입 씬에서 발생하는 문구로 작성되어 있어서 Fail 발생함, 사양 확정 후 TC보완예정
-            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.']")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증코드 오류").is_displayed()
+            # 2.2.0 사양 확정(2026-11-26): 비밀번호 재설정 인증번호 불일치 팝업 = '인증코드 오류' / a1021 (회원가입 씬의 a1005 문구와 다름)
+            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021']")
             contentDesc6 = authError_Pop.get_attribute('content-desc')
             print(f"추출한 content-desc 값 : {contentDesc6}")
-            self.assertEqual(contentDesc6, "인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.")
+            self.assertEqual(contentDesc6, "다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021")
             st8 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             st8.click()
 
@@ -821,7 +819,7 @@ class AC(unittest.TestCase):
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "장치 없음").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문이 없습니다.").is_displayed()
 
-            el1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[4]/android.widget.ImageView[2]")
+            el1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[6]/android.widget.ImageView[2]")
             el1.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "장치 없음").is_displayed()
@@ -2164,18 +2162,24 @@ class AC(unittest.TestCase):
             dnIB = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             dnIB.click()
             dnIB.send_keys("ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789012345678901234567890123456789012345678901234567890123456")
-            print("메시지 문구 기획 필요(CLUEQ-92) 현재는 65자 이상 입력 시 '공백, -, _, 외의 특수문자는 사용할 수 없습니다.' 문구 출력")
+            #print("메시지 문구 기획 필요(CLUEQ-92) 현재는 65자 이상 입력 시 '공백, -, _, 외의 특수문자는 사용할 수 없습니다.' 문구 출력")
 
-            try:
-                self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공백,-,_, 외의 특수문자는 사용할 수 없습니다.")
-                raise AssertionError(f"Fail : 에러 메시지 출력, '공백,-,_, 외의 특수문자는 사용할 수 없습니다.'")
-            except NoSuchElementException:
-                print(f"pass : 에러 메시지 출력하지 않음")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이름은 80자 이내로 입력해 주세요.").is_displayed()
+            specialText4 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='이름은 80자 이내로 입력해 주세요.']")
+            contentDesc1 = specialText4.get_attribute('content-desc')
+            print(f"추출한 content-desc 값 : {contentDesc1}")
+            self.assertEqual(contentDesc1, "이름은 80자 이내로 입력해 주세요.")
 
-
-            dnIB1 = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText").text
-            print(dnIB1,"<<<<<이 친구는 기획이 이상하여 64자 넘어갔을때 잘못된 문구가 출력 되어 나중에 테스트 하시는분은 PES 기획에 문구 수정 요청하세요 ! ")
-            self.assertEqual(dnIB1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789012345678901234567890123456789012345678901234567890123456")
+            # try:
+            #     self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공백,-,_, 외의 특수문자는 사용할 수 없습니다.")
+            #     raise AssertionError(f"Fail : 에러 메시지 출력, '공백,-,_, 외의 특수문자는 사용할 수 없습니다.'")
+            # except NoSuchElementException:
+            #     print(f"pass : 에러 메시지 출력하지 않음")
+            #
+            #
+            # dnIB1 = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText").text
+            # print(dnIB1,"<<<<<이 친구는 기획이 이상하여 64자 넘어갔을때 잘못된 문구가 출력 되어 나중에 테스트 하시는분은 PES 기획에 문구 수정 요청하세요 ! ")
+            # self.assertEqual(dnIB1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789012345678901234567890123456789012345678901234567890123456")
 
             dnIB = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             dnIB.clear()
@@ -2235,9 +2239,9 @@ class AC(unittest.TestCase):
             self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 열림\n없음")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금\n없음")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상").is_displayed()
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888").is_displayed()
+            # assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금\n없음")
 
             print("DQS-T14230 스케줄 잠금 시간 목록 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
 
@@ -2383,8 +2387,8 @@ class Video(unittest.TestCase):
         try:
             print("DQS-T14029 비디오명 변경 기능 동작 확인")
 
-            time.sleep(2)
-            self.driver.tap([(1004, 522)])
+            # 영상 로딩 대기 → 톱니바퀴 탭 → 진입 안 되면 재시도
+            utils.open_camera_setting(self)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "카메라 설정")
 

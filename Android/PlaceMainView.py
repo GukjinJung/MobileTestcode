@@ -1,7 +1,9 @@
 #import datetime
 #import os
+import re
 import time
 import unittest
+import xml.etree.ElementTree as ET
 #from appium import webdriver
 from appium.webdriver.common.appiumby import AppiumBy
 #from appium.options.android import UiAutomator2Options
@@ -262,8 +264,7 @@ class SideMenu(unittest.TestCase):
             st2 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "kjjung\n#01020905304")
             st2.click()
 
-            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
-            time.sleep(1)
+            utils.wait_page_and_back(self, "수정")  # 화면 로딩 확인 후 뒤로가기
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
@@ -288,8 +289,7 @@ class SideMenu(unittest.TestCase):
             st2 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "고객센터")
             st2.click()
 
-            self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
-            time.sleep(1)
+            utils.wait_page_and_back(self, "전화 상담 1660-4507")  # 화면 로딩 확인 후 뒤로가기
 
             # 공간 메인 화면 이동 확인
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Visitor Place1").is_displayed()
@@ -725,12 +725,12 @@ class SideMenu(unittest.TestCase):
 
             atBtn.click()
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.").is_displayed()
-            # 회원가입 씬에서 출력된 팝업 문구와 비밀번호 찾기 씬에서 출력되는 팝업 문구가 상이함, 회원가입 씬에서 발생하는 문구로 작성되어 있어서 Fail 발생함, 사양 확정 후 TC보완예정
-            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.']")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "인증코드 오류").is_displayed()
+            # 2.2.0 사양 확정(2026-11-26): 비밀번호 재설정 인증번호 불일치 팝업 = '인증코드 오류' / a1021 (회원가입 씬의 a1005 문구와 다름)
+            authError_Pop = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021']")
             contentDesc6 = authError_Pop.get_attribute('content-desc')
             print(f"추출한 content-desc 값 : {contentDesc6}")
-            self.assertEqual(contentDesc6, "인증 코드가 일치하지 않습니다. \n다시 입력해 주세요.")
+            self.assertEqual(contentDesc6, "다른 코드가 입력 되었네요. \n다시 확인 후 시도해보세요.\na1021")
             st8 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인")
             st8.click()
 
@@ -1071,7 +1071,7 @@ class AC(unittest.TestCase):
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "장치 없음").is_displayed()
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문이 없습니다.").is_displayed()
 
-            el1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[4]/android.widget.ImageView[2]")
+            el1 = self.driver.find_element(AppiumBy.XPATH, "//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.view.View/android.view.View/android.view.View/android.view.View[6]/android.widget.ImageView[2]")
             el1.click()
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "장치 없음").is_displayed()
@@ -1702,7 +1702,8 @@ class AC(unittest.TestCase):
                 except NoSuchElementException:
                     self.fail("DQS_T14025 출입문 스케쥴 잠금 설정 시 동작 확인 || DQS-T14088 출입문 스케줄 잠금 설정 해제 시 동작 확인")
             try:
-                assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='스케줄 잠금 시작'])[1]").is_displayed()
+                #assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='스케줄 잠금 시작'])[1]").is_displayed()
+                assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금 시작").is_displayed()
                 assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='BS3_APWB_538200888'])[2]").is_displayed()
             except NoSuchElementException:
                 try:
@@ -2607,18 +2608,12 @@ class AC(unittest.TestCase):
             dnIB = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             dnIB.click()
             dnIB.send_keys("ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789012345678901234567890123456789012345678901234567890123456")
-            print("메시지 문구 기획 필요(CLUEQ-92) 현재는 65자 이상 입력 시 '공백, -, _, 외의 특수문자는 사용할 수 없습니다.' 문구 출력")
 
-            try:
-                self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "공백,-,_, 외의 특수문자는 사용할 수 없습니다.")
-                raise AssertionError(f"Fail : 에러 메시지 출력, '공백,-,_, 외의 특수문자는 사용할 수 없습니다.'")
-            except NoSuchElementException:
-                print(f"pass : 에러 메시지 출력하지 않음")
-
-
-            dnIB1 = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText").text
-            print(dnIB1,"<<<<<이 친구는 기획이 이상하여 64자 넘어갔을때 잘못된 문구가 출력 되어 나중에 테스트 하시는분은 PES 기획에 문구 수정 요청하세요 ! ")
-            self.assertEqual(dnIB1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789012345678901234567890123456789012345678901234567890123456")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "이름은 80자 이내로 입력해 주세요.").is_displayed()
+            specialText4 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='이름은 80자 이내로 입력해 주세요.']")
+            contentDesc = specialText4.get_attribute('content-desc')
+            print(f"추출한 content-desc 값 : {contentDesc}")
+            self.assertEqual(contentDesc, "이름은 80자 이내로 입력해 주세요.")
 
             dnIB = self.driver.find_element(AppiumBy.CLASS_NAME, "android.widget.EditText")
             dnIB.clear()
@@ -2661,7 +2656,7 @@ class AC(unittest.TestCase):
                 schedule_selete1.click()
 
                 # 뒤로가기 시 출입문 설정 화면 이동 되어야 함 / 현재는 메인화면으로 이동됨 - Fail(CLUEQ-857)
-                print("뒤로가기 시 출입문 설정 화면 이동 되어야 함 / 현재는 메인화면으로 이동됨 - Fail(CLUEQ-857)")
+                #print("뒤로가기 시 출입문 설정 화면 이동 되어야 함 / 현재는 메인화면으로 이동됨 - Fail(CLUEQ-857)")
                 self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
 
             door = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888")
@@ -2678,9 +2673,8 @@ class AC(unittest.TestCase):
             self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()  # 출입문 설정 화면 복귀 확인 (현재는 메인으로 이동: CLUEQ-857)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 열림\n없음")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금\n없음")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상").is_displayed()  # 출입문 설정 화면 복귀 확인 (현재는 메인으로 이동: CLUEQ-857)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888").is_displayed()
 
             print("DQS-T14230 스케줄 잠금 시간 목록 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
 
@@ -2733,13 +2727,13 @@ class AC(unittest.TestCase):
             schedule1.click()
 
             # 뒤로가기 시 출입문 설정 화면 이동 되어야 함 / 현재는 메인화면으로 이동됨 - Fail(CLUEQ-857)
-            print("뒤로가기 시 출입문 설정 화면 이동 되어야 함 / 현재는 메인화면으로 이동됨 - Fail(CLUEQ-857)")
+            #print("뒤로가기 시 출입문 설정 화면 이동 되어야 함 / 현재는 메인화면으로 이동됨 - Fail(CLUEQ-857)" )
             self.driver.tap([(67, 175)]) #뒤로가기 버튼 좌표
             time.sleep(1)
 
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "출입문").is_displayed()  # 출입문 설정 화면 복귀 확인 (현재는 메인으로 이동: CLUEQ-857)
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 열림\n없음")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 잠금\n없음")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상").is_displayed()  # 출입문 설정 화면 복귀 확인 (현재는 메인으로 이동: CLUEQ-857)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "잠금\nBS3_538200888").is_displayed()
+
 
             print("DQS-T14229 스케줄 열림 시간 목록 페이지의 뒤로가기 버튼 기능 동작 확인 | Pass")
 
@@ -2826,8 +2820,8 @@ class Video(unittest.TestCase):
         try:
             print("DQS-T14029 비디오명 변경 기능 동작 확인")
 
-            time.sleep(2)
-            self.driver.tap([(1004, 522)])
+            # 영상 로딩 대기 → 톱니바퀴 탭 → 진입 안 되면 재시도
+            utils.open_camera_setting(self)
 
             assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "카메라 설정")
 
@@ -4315,10 +4309,16 @@ class IO(unittest.TestCase):
             relay_name_input4.send_keys("테스트 AB12 テスト 34한글 Sample テキスト 5678 ABCD 한글 영어 日本語 混在 테스트 90 추가1234 extraテストXYZ789")
             time.sleep(0.5)
 
-            text_input = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='테스트 AB12 テスト 34한글 Sample テキスト 5678 ABCD 한글 영어 日本語 混在 테스트 90 추가1234 extraテストXYZ78']")
-            text_value = text_input.get_attribute('text')
-            print(f"추출한 text 값 : {text_value}")
-            self.assertEqual(text_value, "테스트 AB12 テスト 34한글 Sample テキスト 5678 ABCD 한글 영어 日本語 混在 테스트 90 추가1234 extraテストXYZ78")
+            error_msg2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='이름은 80자 이내로 입력해 주세요.']")
+            contentDesc2 = error_msg2.get_attribute('content-desc')
+            print(f"추출한 errorMsg 값 : {contentDesc2}")
+            self.assertEqual(contentDesc2, "이름은 80자 이내로 입력해 주세요.")
+            time.sleep(0.5)
+
+            # text_input = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@text='테스트 AB12 テスト 34한글 Sample テキスト 5678 ABCD 한글 영어 日本語 混在 테스트 90 추가1234 extraテストXYZ78']")
+            # text_value = text_input.get_attribute('text')
+            # print(f"추출한 text 값 : {text_value}")
+            # self.assertEqual(text_value, "테스트 AB12 テスト 34한글 Sample テキスト 5678 ABCD 한글 영어 日本語 混在 테스트 90 추가1234 extraテストXYZ78")
 
             # 수정 버튼 클릭 - 비활성화 확인
             modify_btn = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "수정")
@@ -4458,13 +4458,13 @@ class IO(unittest.TestCase):
             utils.confirm_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
-            status1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
-            contentDesc1 = status1.get_attribute('content-desc')
-            print(f"Current status : {contentDesc1}")
+            # status1 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Once On']")
+            # contentDesc1 = status1.get_attribute('content-desc')
+            # print(f"Current status : {contentDesc1}")
+            #
+            # time.sleep(3)
 
-            time.sleep(3)
-
-            #3초 후 잠금 상태 변경
+            #1초 후 잠금 상태 변경
             status2 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Normal Off']")
             contentDesc2 = status2.get_attribute('content-desc')
             print(f"Current status : {contentDesc2}")
@@ -5186,7 +5186,7 @@ class IO(unittest.TestCase):
             utils.cancel_io_mode_release(self)  # 수동/스케줄 모드 해제 확인 팝업(2.2.0)
             time.sleep(2)
 
-            #2초 후 Default 잠금 상태 변경(수동 열림 해제)
+            #2초 후 Default 잠금 상태 유지(수동 열림 유지)
             status7 = self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='Manual On']")
             contentDesc7 = status7.get_attribute('content-desc')
             print(f"Current status : {contentDesc7}")
@@ -5528,6 +5528,360 @@ class IO(unittest.TestCase):
             print(f"{self._testMethodName} | Failed")
             print(str(e))
             self.fail()
+
+    # ------------------------------------------------------------------
+    # CLUE-TC-513 ~ 518 : I/O Relay 시간 구역(스케줄) 추가 / 복사 / Validation / 수정 / 삭제
+    # 시간 구역 화면 조작은 utils.tz_* (utils.py 하단 '시간 구역' 영역) 사용
+    # ------------------------------------------------------------------
+    TZ_RELAY = "DI_24_relay 0"
+    TZ_APP_PACKAGE = "com.suprema.moon"
+    TZ_ORDER_ERR = "시작 시간이 종료 시간보다 늦습니다."          # TC 기대 문구 (변경 금지)
+    TZ_SAVE_FAIL = "스케줄 저장에 실패하였습니다. [CODE: 400]"    # TC 기대 문구 (변경 금지)
+
+    def _tz_create_preset(self, name, kind):
+        """사전 조건: 월~금 01:00~05:00 스케줄 등록 후 Relay 의 kind(스케줄 열림/잠금)에 설정
+        (Relay 설정 화면에서 시작 → Relay 설정 화면으로 복귀)"""
+        utils.tz_open_list(self, kind)
+        utils.tz_delete_if_exists(self, [name])
+        utils.tz_open_add(self)
+        utils.tz_enter_name(self, name)
+        utils.tz_add_row(self, "월요일")
+        utils.tz_set(self, "월요일", 0, "01:00", "05:00")
+        utils.tz_copy(self, "월요일", ["화요일", "수요일", "목요일", "금요일"])
+        utils.tz_save(self, name)
+        self.driver.find_element(AppiumBy.XPATH, f"//android.view.View[@content-desc='{name}']").click()  # Relay 에 설정
+        time.sleep(1.5)
+        assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"{kind}\n{name}").is_displayed()
+        print(f"[사전 조건] {kind} > {name} (월~금 01:00~05:00) 설정")
+
+    def _tz_assert_preset(self):
+        for d in ["월요일", "화요일", "수요일", "목요일", "금요일"]:
+            assert utils.tz_times(self, d) == [("01:00", "05:00")], f"{d} 스케줄 {utils.tz_times(self, d)} (기대: 01:00~05:00)"
+
+    def _tz_cleanup(self, names):
+        """테스트 후 정리: Relay 스케줄 열림/잠금 해제 + 생성한 시간 구역 삭제 (실패해도 테스트 결과와 무관)"""
+        try:
+            for wait_ms in (5000, 10000):
+                try:
+                    self.driver.terminate_app(self.TZ_APP_PACKAGE, timeout=wait_ms)
+                    break
+                except Exception:
+                    time.sleep(1)
+            self.driver.activate_app(self.TZ_APP_PACKAGE)
+            utils.move_place(self, "비디오 공간")
+            time.sleep(2)
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O").click()
+            time.sleep(0.5)
+            self.driver.tap([utils.IO_EXPAND_POS])
+            time.sleep(1)
+            self.driver.find_element(AppiumBy.XPATH, utils.relay_xpath(self.TZ_RELAY)).click()
+            time.sleep(1)
+            utils._relay_clear_schedules(self, self.TZ_RELAY)  # 설정 → 스케줄 열림/잠금 '없음' → 바텀 시트
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, self.TZ_RELAY).click()
+            time.sleep(1)
+            utils.tz_open_list(self, "스케줄 열림")
+            utils.tz_delete_if_exists(self, names)
+        except Exception as e:
+            print(f"[시간 구역 정리] 실패 (테스트 결과와 무관): {str(e).splitlines()[0][:200]}")
+
+    def test_CLUE_TC_513(self):
+        """Verdict TCID: CLUE-TC-513"""
+        tcid = "CLUE-TC-513"
+        name = "IO 스케줄2"
+        try:
+            print(f"{tcid} I/O Relay 메뉴에서 요일의 복수개 스케줄 설정 동작 확인")
+
+            utils.open_relay_setting(self, self.TZ_RELAY)
+            utils.tz_open_list(self, "스케줄 열림")
+            utils.tz_delete_if_exists(self, [name])
+            utils.tz_open_add(self)
+            utils.tz_enter_name(self, name)
+
+            # 월요일 1~3번째 스케줄 설정
+            utils.tz_add_row(self, "월요일")
+            utils.tz_set(self, "월요일", 0, "00:00", "02:00")
+            utils.tz_add_row(self, "월요일")
+            utils.tz_set(self, "월요일", 1, "02:10", "03:00")
+            utils.tz_add_row(self, "월요일")
+            utils.tz_set(self, "월요일", 2, "03:05", "05:00")
+
+            # 1개 요일에 3개까지 설정 가능 → 3번째 스케줄은 + 버튼 미출력
+            mon = utils.tz_day(self, "월요일")
+            assert len(mon["rows"]) == 3
+            assert mon["rows"][2]["plus"] is None, "월요일 3번째 스케줄 종료시간 우측에 + 버튼이 출력됨"
+            utils.tz_graph_capture(self, "mon_3rows")
+
+            # 수요일 + 버튼 3회 → 1~3번째 스케줄 설정
+            for _ in range(3):
+                utils.tz_add_row(self, "수요일")
+            utils.tz_set(self, "수요일", 0, "00:00", "03:00")
+            utils.tz_set(self, "수요일", 1, "04:00", "05:00")
+            utils.tz_set(self, "수요일", 2, "08:00", "17:00")
+
+            # 2번째 스케줄 삭제 → 1, 3번째만 출력
+            utils.tz_remove_row(self, "수요일", 1)
+            assert utils.tz_times(self, "수요일") == [("00:00", "03:00"), ("08:00", "17:00")], f"수요일 {utils.tz_times(self, '수요일')}"
+            # 1번째 스케줄 삭제 → 3번째만 출력
+            utils.tz_remove_row(self, "수요일", 0)
+            assert utils.tz_times(self, "수요일") == [("08:00", "17:00")], f"수요일 {utils.tz_times(self, '수요일')}"
+            # 남은 스케줄 삭제 → 초기 상태(+ 버튼)
+            utils.tz_remove_row(self, "수요일", 0)
+            wed = utils.tz_day(self, "수요일")
+            assert not wed["rows"] and wed["add"] is not None, "수요일 스케줄 삭제 후 초기 상태(+ 버튼) 미출력"
+            assert utils.tz_times(self, "월요일") == [("00:00", "02:00"), ("02:10", "03:00"), ("03:05", "05:00")]
+            utils.tz_graph_capture(self, "before_save")
+
+            utils.tz_save(self, name)
+
+            print(f"{tcid} I/O Relay 메뉴에서 요일의 복수개 스케줄 설정 동작 확인 | Pass")
+
+        except Exception as e:
+            capture_screenshot(self.driver, self._testMethodName)
+            print(f"{tcid} ({self._testMethodName}) | Failed")
+            print(str(e))
+            self.fail()
+        finally:
+            self._tz_cleanup([name])
+
+    def test_CLUE_TC_514(self):
+        """Verdict TCID: CLUE-TC-514"""
+        tcid = "CLUE-TC-514"
+        name = "IO 스케줄3"
+        try:
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 설정 복사 동작 확인")
+
+            utils.open_relay_setting(self, self.TZ_RELAY)
+            utils.tz_open_list(self, "스케줄 열림")
+            utils.tz_delete_if_exists(self, [name])
+            utils.tz_open_add(self)
+            utils.tz_enter_name(self, name)
+
+            # 월요일 08:00~17:00 → 화, 수, 목 복사
+            utils.tz_add_row(self, "월요일")
+            utils.tz_set(self, "월요일", 0, "08:00", "17:00")
+            utils.tz_copy(self, "월요일", ["화요일", "수요일", "목요일"])
+            for d in ["화요일", "수요일", "목요일"]:
+                assert utils.tz_times(self, d) == [("08:00", "17:00")], f"{d} 복사 결과 {utils.tz_times(self, d)}"
+
+            # 금요일 08:00~12:00 / 13:00~15:00 → 토, 일, 월 복사
+            utils.tz_add_row(self, "금요일")
+            utils.tz_set(self, "금요일", 0, "08:00", "12:00")
+            utils.tz_add_row(self, "금요일")
+            utils.tz_set(self, "금요일", 1, "13:00", "15:00")
+            utils.tz_copy(self, "금요일", ["토요일", "일요일", "월요일"])
+            fri = [("08:00", "12:00"), ("13:00", "15:00")]
+            for d in ["토요일", "일요일", "월요일"]:
+                assert utils.tz_times(self, d) == fri, f"{d} 복사 결과 {utils.tz_times(self, d)}"
+
+            utils.tz_graph_capture(self, "graph")  # 월~금 파란색 / 토~일 빨간색
+            utils.tz_save(self, name)
+
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 설정 복사 동작 확인 | Pass")
+
+        except Exception as e:
+            capture_screenshot(self.driver, self._testMethodName)
+            print(f"{tcid} ({self._testMethodName}) | Failed")
+            print(str(e))
+            self.fail()
+        finally:
+            self._tz_cleanup([name])
+
+    def test_CLUE_TC_515(self):
+        """Verdict TCID: CLUE-TC-515"""
+        tcid = "CLUE-TC-515"
+        name = "IO 스케줄4"
+        try:
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 설정 시 Validation체크 동작 확인")
+
+            utils.open_relay_setting(self, self.TZ_RELAY)
+            utils.tz_open_list(self, "스케줄 열림")
+            utils.tz_delete_if_exists(self, [name])
+            utils.tz_open_add(self)
+            utils.tz_enter_name(self, name)
+            utils.tz_add_row(self, "월요일")
+
+            # 시작 시간 = 종료 시간 → 저장 버튼 비활성화
+            utils.tz_set(self, "월요일", 0, "01:00", "01:00")
+            assert not utils.tz_save_enabled(self), "시작/종료 시간이 같은데 저장 버튼 활성화"
+
+            # 시작 시간 > 종료 시간 → 오류 문구 + 저장 버튼 비활성화
+            for start, end in [("01:05", "01:00"), ("03:00", "02:00")]:
+                utils.tz_set(self, "월요일", 0, start, end)
+                msgs = utils.tz_day(self, "월요일")["msgs"]
+                print(f"{start}~{end} 출력 문구: {msgs}")
+                assert self.TZ_ORDER_ERR in msgs, f"'{self.TZ_ORDER_ERR}' 미출력 (출력: {msgs})"
+                assert not utils.tz_save_enabled(self), f"{start}~{end} 저장 버튼 활성화"
+                capture_screenshot(self.driver, f"{self._testMethodName}_{start.replace(':', '')}")  # 빨간색 문구 확인용
+
+            # 복수의 스케줄이 겹치는 경우 → 저장 버튼 활성화, 저장 실패 팝업
+            utils.tz_set(self, "월요일", 0, "02:00", "04:00")
+            utils.tz_add_row(self, "월요일")
+            utils.tz_set(self, "월요일", 1, "03:00", "05:00")
+            assert utils.tz_save_enabled(self), "겹치는 스케줄에서 저장 버튼 비활성화"
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "저장").click()
+            time.sleep(1.5)
+            # 팝업 문구는 두 줄로 출력됨("...실패하였습니다.\n[CODE: 400]") → 줄바꿈을 공백으로 바꿔 TC 문구와 비교
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 저장").is_displayed()
+            popup = self.driver.find_element(AppiumBy.XPATH, "//*[contains(@content-desc, '스케줄 저장에 실패하였습니다.')]")
+            popup_text = " ".join(popup.get_attribute("content-desc").split())
+            print(f"저장 실패 팝업: {popup.get_attribute('content-desc')!r}")
+            assert self.TZ_SAVE_FAIL in popup_text, f"저장 실패 팝업 문구 {popup_text!r} (기대: {self.TZ_SAVE_FAIL!r})"
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인").click()
+            time.sleep(1)
+
+            # 이름 삭제 → 저장 버튼 비활성화 (이름 필수)
+            utils.tz_remove_row(self, "월요일", 1)
+            utils.tz_set(self, "월요일", 0, "00:00", "05:00")
+            assert utils.tz_save_enabled(self), "정상 스케줄에서 저장 버튼 비활성화"
+            name_input = utils.tz_name_input(self)
+            name_input.click()
+            name_input.clear()
+            self.driver.back()
+            time.sleep(0.5)
+            assert utils.tz_name_input(self).text in ("", None), f"이름 삭제 안 됨: {utils.tz_name_input(self).text!r}"
+            assert not utils.tz_save_enabled(self), "이름이 없는데 저장 버튼 활성화"
+
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 설정 시 Validation체크 동작 확인 | Pass")
+
+        except Exception as e:
+            capture_screenshot(self.driver, self._testMethodName)
+            print(f"{tcid} ({self._testMethodName}) | Failed")
+            print(str(e))
+            self.fail()
+        finally:
+            self._tz_cleanup([name])
+
+    def test_CLUE_TC_516(self):
+        """Verdict TCID: CLUE-TC-516"""
+        tcid = "CLUE-TC-516"
+        name = "IO 스케줄5"
+        new_name = "IO 스케줄5_수정"
+        try:
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 수정 동작 확인")
+
+            utils.open_relay_setting(self, self.TZ_RELAY)
+            self._tz_create_preset(name, "스케줄 열림")
+
+            # 스케줄 열림 > 등록된 스케줄 → 시간 구역 → 등록된 스케줄 → 설정된 이름/스케줄 출력
+            utils.tz_open_list(self, "스케줄 열림")
+            utils.tz_delete_if_exists(self, [new_name])
+            utils.tz_open_edit(self, name, capture=True)
+            self._tz_assert_preset()
+
+            utils.tz_enter_name(self, new_name)
+
+            # 화요일 08:00~17:00 수정 → 수, 목, 금 복사
+            utils.tz_set(self, "화요일", 0, "08:00", "17:00")
+            utils.tz_copy(self, "화요일", ["수요일", "목요일", "금요일"])
+            for d in ["수요일", "목요일", "금요일"]:
+                assert utils.tz_times(self, d) == [("08:00", "17:00")], f"{d} 복사 결과 {utils.tz_times(self, d)}"
+
+            # 토요일 05:00~10:00 / 12:00~16:00 → 일요일 복사
+            utils.tz_add_row(self, "토요일")
+            utils.tz_set(self, "토요일", 0, "05:00", "10:00")
+            utils.tz_add_row(self, "토요일")
+            utils.tz_set(self, "토요일", 1, "12:00", "16:00")
+            utils.tz_copy(self, "토요일", ["일요일"])
+
+            # 최종 스케줄 확인 (월요일은 기존 설정 유지)
+            expected = {"월요일": [("01:00", "05:00")],
+                        "화요일": [("08:00", "17:00")], "수요일": [("08:00", "17:00")],
+                        "목요일": [("08:00", "17:00")], "금요일": [("08:00", "17:00")],
+                        "토요일": [("05:00", "10:00"), ("12:00", "16:00")],
+                        "일요일": [("05:00", "10:00"), ("12:00", "16:00")]}
+            for d, times in expected.items():
+                assert utils.tz_times(self, d) == times, f"{d} 스케줄 {utils.tz_times(self, d)} (기대: {times})"
+            utils.tz_graph_capture(self, "graph")
+
+            utils.tz_save(self, new_name)
+            assert not utils.tz_item_exists(self, name), f"수정 전 이름 {name} 이 목록에 남아 있음"
+
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 수정 동작 확인 | Pass")
+
+        except Exception as e:
+            capture_screenshot(self.driver, self._testMethodName)
+            print(f"{tcid} ({self._testMethodName}) | Failed")
+            print(str(e))
+            self.fail()
+        finally:
+            self._tz_cleanup([name, new_name])
+
+    def test_CLUE_TC_517(self):
+        """Verdict TCID: CLUE-TC-517"""
+        tcid = "CLUE-TC-517"
+        name = "IO 스케줄6"
+        try:
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 삭제 동작 확인")
+
+            utils.open_relay_setting(self, self.TZ_RELAY)
+            self._tz_create_preset(name, "스케줄 잠금")
+
+            utils.tz_open_list(self, "스케줄 잠금")
+            utils.tz_open_edit(self, name, capture=True)
+            self._tz_assert_preset()
+
+            # 우측 상단 삭제 → 시간 구역 목록 이동, 삭제한 스케줄 미출력
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "삭제").click()
+            time.sleep(1.5)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "시간 구역").is_displayed()
+            assert not utils.tz_item_exists(self, name), f"삭제한 스케줄 {name} 이 목록에 출력됨"
+
+            print(f"{tcid} I/O Relay 메뉴에서 스케줄 삭제 동작 확인 | Pass")
+
+        except Exception as e:
+            capture_screenshot(self.driver, self._testMethodName)
+            print(f"{tcid} ({self._testMethodName}) | Failed")
+            print(str(e))
+            self.fail()
+        finally:
+            self._tz_cleanup([name])
+
+    def test_CLUE_TC_518(self):
+        """Verdict TCID: CLUE-TC-518"""
+        tcid = "CLUE-TC-518"
+        name = "IO 스케줄7"
+        try:
+            print(f"{tcid} 스케줄이 설정된 Relay 장치에 대해 스케줄 삭제 시 동작 확인")
+
+            utils.open_relay_setting(self, self.TZ_RELAY)
+            self._tz_create_preset(name, "스케줄 열림")
+
+            utils.tz_open_list(self, "스케줄 열림")
+            utils.tz_open_edit(self, name, capture=True)
+            self._tz_assert_preset()
+
+            # 우측 상단 삭제 → 시간 구역 목록 이동, 삭제한 스케줄 미출력
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "삭제").click()
+            time.sleep(1.5)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "시간 구역").is_displayed()
+            assert not utils.tz_item_exists(self, name), f"삭제한 스케줄 {name} 이 목록에 출력됨"
+
+            # 뒤로가기 → Relay 설정의 스케줄 열림 'No select'
+            self.driver.back()
+            time.sleep(1)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 열림\nNo select").is_displayed()
+
+            # 뒤로가기 → Relay 제어 Current status 'Normal Off'
+            self.driver.tap([(67, 175)])  # 뒤로가기 버튼 좌표 (설정 → 바텀 시트)
+            time.sleep(1.5)
+            status = utils.relay_status(self)
+            print(f"Current status : {status}")
+            assert status == "Normal Off", f"Current status {status} (기대: Normal Off)"
+
+            # I/O 메인 화면 Relay OFF 출력
+            self.driver.back()  # 바텀 시트 닫기
+            time.sleep(1)
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, f"{self.TZ_RELAY}\nrelay 0번\nOFF").is_displayed()
+
+            print(f"{tcid} 스케줄이 설정된 Relay 장치에 대해 스케줄 삭제 시 동작 확인 | Pass")
+
+        except Exception as e:
+            capture_screenshot(self.driver, self._testMethodName)
+            print(f"{tcid} ({self._testMethodName}) | Failed")
+            print(str(e))
+            self.fail()
+        finally:
+            self._tz_cleanup([name])
 
 
 

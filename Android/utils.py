@@ -1,4 +1,5 @@
 import re
+import xml.etree.ElementTree as ET  # 시간 구역 화면 page_source 파싱
 import random
 import html
 import time
@@ -2517,5 +2518,378 @@ def cancel_io_mode_release(self, wait=1.5):
         ok[0].click()
         print("[I/O 제어] '현재 모드를 해제 하시겠습니까?' 팝업 → 취소")
         return True
+    finally:
+        self.driver.implicitly_wait(10)
+
+
+# ------------------------------------------------------------------
+# 시간 구역(스케줄) 추가/수정 화면 조작 (PlaceMainView.py IO 클래스 CLUE-TC-513 ~ 518)
+# 출입문(AC) / Relay(IO) 의 스케줄 열림·잠금이 같은 시간 구역 목록·추가 화면을 사용
+#
+# 시간 구역 추가 화면은 스케줄 행을 추가/삭제할 때마다 요일·버튼의 XPath index 가 바뀌므로
+# 고정 index 대신 page_source 를 파싱해 요일 블록을 찾고 좌표로 탭한다.
+#   요일 블록 = 요일명(x<100) → [복사] → 행마다 [시작 시, 시작 분, -버튼, 종료 시, 종료 분, +버튼]
+#   스케줄이 없는 요일은 요일명 → +버튼(add) 만 있음
+#   시/분 드롭박스는 별도 ScrollView(오버레이)로 열림
+# ------------------------------------------------------------------
+TZ_DAYS = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"]
+
+
+def _tz_first(iterable):
+    """첫 항목 (없으면 None) - utils.py 전역 변수 next('다음') 가 내장 next() 를 가리므로 별도 함수 사용"""
+    for item in iterable:
+        return item
+    return None
+
+
+def _tz_rect(bounds):
+    return tuple(map(int, re.findall(r"\d+", bounds)))
+
+
+def _tz_tap_node(self, node):
+    x1, y1, x2, y2 = node["rect"]
+    self.driver.tap([((x1 + x2) // 2, (y1 + y2) // 2)])
+
+
+def _tz_scroll_views(self):
+    """화면의 ScrollView 목록 [{rect, kids:[{desc, cls, enabled, rect}]}]"""
+    root = ET.fromstring(self.driver.page_source.encode("utf-8"))
+    svs = []
+    for sv in root.iter("android.widget.ScrollView"):
+        kids = [dict(desc=n.get("content-desc") or "", cls=n.get("class") or "",
+                     enabled=n.get("enabled") == "true", rect=_tz_rect(n.get("bounds"))) for n in sv]
+        svs.append(dict(rect=_tz_rect(sv.get("bounds")), kids=kids))
+    return svs
+
+
+def _tz_form(self):
+    """시간 구역 추가 화면 폼(가장 큰 ScrollView)의 자식 노드"""
+    svs = _tz_scroll_views(self)
+    if not svs:
+        raise NoSuchElementException("시간 구역 추가 화면을 찾을 수 없습니다.")
+    return max(svs, key=lambda s: s["rect"][3] - s["rect"][1])["kids"]
+
+
+def _tz_is_day_header(self, node):
+    # 상단 그래프의 요일 라벨(x>=210)과 구분: 요일 블록 제목은 좌측(x=45)
+    return node["desc"] in TZ_DAYS and node["rect"][0] < 100
+
+
+def tz_hide_keyboard(self):
+    """복사 팝업 등 다이얼로그가 닫히면 이름 입력란에 포커스가 돌아가 키보드가 다시 열림
+    → 키보드 위에서 스와이프하면 이름에 글자가 입력되므로 스크롤 전에 닫는다."""
+    try:
+        if self.driver.is_keyboard_shown():
+            self.driver.hide_keyboard()
+            time.sleep(0.5)
+    except Exception:
+        pass
+
+
+def tz_scroll(self, dy):
+    """폼을 dy 만큼 스크롤 (양수: 아래 요일 쪽으로)"""
+    tz_hide_keyboard(self)
+    dy = max(-1100, min(1100, dy))
+    if dy > 0:
+        self.driver.swipe(1060, 1850, 1060, 1850 - dy, 800)
+    else:
+        self.driver.swipe(1060, 700, 1060, 700 - dy, 800)
+    time.sleep(0.8)
+
+
+def tz_scroll_top(self):
+    tz_hide_keyboard(self)
+    for _ in range(3):
+        self.driver.swipe(1060, 700, 1060, 1800, 400)
+    time.sleep(0.8)
+
+
+def _tz_parse(self, nodes, idx):
+    blk = {"copy": None, "add": None, "rows": [], "msgs": []}
+    cur = None
+    for n in nodes[idx + 1:]:
+        if _tz_is_day_header(self, n) or n["cls"].endswith("Button"):
+            break
+        d = n["desc"]
+        if d == "복사":
+            blk["copy"] = n
+        elif re.fullmatch(r"\d{2}", d):
+            if cur is None or len(cur["t"]) == 4:
+                cur = {"t": [], "minus": None, "plus": None}
+                blk["rows"].append(cur)
+            cur["t"].append(n)
+        elif d == "":
+            if cur is None:
+                blk["add"] = n
+            elif len(cur["t"]) == 2 and cur["minus"] is None:
+                cur["minus"] = n
+            elif len(cur["t"]) == 4 and cur["plus"] is None:
+                cur["plus"] = n
+        else:
+            blk["msgs"].append(d)
+    return blk
+
+
+def tz_day(self, day):
+    """요일 블록이 화면 위쪽에 오도록 스크롤한 뒤 파싱
+    반환: {'copy', 'add', 'rows': [{'t': [시작 시, 시작 분, 종료 시, 종료 분], 'minus', 'plus'}], 'msgs'}"""
+    prev_y = None
+    direction = -1  # 요일 제목이 하나도 안 보일 때(긴 스케줄 블록 중간) 스크롤 방향 (처음엔 위로)
+    tz_hide_keyboard(self)
+    for _ in range(14):
+        nodes = _tz_form(self)
+        heads = [(i, n) for i, n in enumerate(nodes) if _tz_is_day_header(self, n)]
+        hit = _tz_first((i, n) for i, n in heads if n["desc"] == day)
+        if hit:
+            y = hit[1]["rect"][1]
+            if 280 <= y <= 720 or y == prev_y:  # 위치가 맞거나 더 이상 스크롤되지 않음
+                return _tz_parse(self, nodes, hit[0])
+            prev_y = y
+            tz_scroll(self, y - 450)
+        elif heads:
+            direction = -1 if TZ_DAYS.index(heads[0][1]["desc"]) > TZ_DAYS.index(day) else 1
+            tz_scroll(self, direction * 900)
+        else:
+            tz_scroll(self, direction * 600)
+    raise NoSuchElementException(f"시간 구역 추가 화면에서 {day} 를 찾을 수 없습니다.")
+
+
+def tz_times(self, day):
+    return [(f"{r['t'][0]['desc']}:{r['t'][1]['desc']}", f"{r['t'][2]['desc']}:{r['t'][3]['desc']}")
+            for r in tz_day(self, day)["rows"]]
+
+
+def tz_pick(self, field, value):
+    """시/분 드롭박스를 열어 value 선택 (드롭박스는 화면에 7개씩 보여 필요 시 스크롤)"""
+    _tz_tap_node(self, field)
+    time.sleep(0.8)
+    for _ in range(25):
+        svs = _tz_scroll_views(self)
+        if len(svs) < 2:
+            raise NoSuchElementException(f"시간 선택 드롭박스가 열리지 않았습니다. ({value})")
+        dd = min(svs, key=lambda s: s["rect"][3] - s["rect"][1])
+        x1, y1, x2, y2 = dd["rect"]
+        full = [n for n in dd["kids"]
+                if re.fullmatch(r"\d{2}", n["desc"]) and n["rect"][3] - n["rect"][1] >= 60]  # 일부만 보이는 항목 제외
+        hit = _tz_first(n for n in full if n["desc"] == value)
+        if hit:
+            _tz_tap_node(self, hit)
+            time.sleep(0.8)
+            return
+        nums = [int(n["desc"]) for n in full]
+        cx, step = (x1 + x2) // 2, min(330, (y2 - y1) // 2)
+        if not nums or int(value) > max(nums):
+            self.driver.swipe(cx, y2 - 40, cx, y2 - 40 - step, 600)
+        else:
+            self.driver.swipe(cx, y1 + 40, cx, y1 + 40 + step, 600)
+        time.sleep(0.5)
+    raise NoSuchElementException(f"시간 선택 드롭박스에서 {value} 를 찾을 수 없습니다.")
+
+
+def tz_set(self, day, row, start, end):
+    """day 의 row(0부터)번째 스케줄을 start~end('HH:MM')로 설정하고 설정값 확인"""
+    for pos, val in enumerate(start.split(":") + end.split(":")):
+        field = tz_day(self, day)["rows"][row]["t"][pos]
+        if field["desc"] != val:
+            tz_pick(self, field, val)
+    got = tz_times(self, day)[row]
+    assert got == (start, end), f"{day} {row + 1}번째 스케줄 설정값 불일치: {got} (기대: {start}~{end})"
+    print(f"{day} {row + 1}번째 스케줄 설정: {start} ~ {end}")
+
+
+def tz_add_row(self, day):
+    """스케줄이 없으면 요일의 +버튼, 있으면 마지막 행 종료시간 우측 +버튼 클릭 후 행 증가 확인"""
+    blk = tz_day(self, day)
+    before = len(blk["rows"])
+    btn = blk["add"] if before == 0 else blk["rows"][-1]["plus"]
+    assert btn is not None, f"{day} {before + 1}번째 스케줄 + 버튼이 출력되지 않음"
+    _tz_tap_node(self, btn)
+    time.sleep(1)
+    after = tz_day(self, day)
+    assert len(after["rows"]) == before + 1, f"{day} 스케줄 행 추가 실패 ({before} → {len(after['rows'])})"
+    new = after["rows"][-1]
+    assert len(new["t"]) == 4, f"{day} {before + 1}번째 시작/종료 시간 드롭박스 미출력"
+    assert new["minus"] is not None, f"{day} {before + 1}번째 - 버튼 미출력"
+    return after
+
+
+def tz_remove_row(self, day, row):
+    minus = tz_day(self, day)["rows"][row]["minus"]
+    assert minus is not None, f"{day} {row + 1}번째 스케줄 - 버튼 미출력"
+    _tz_tap_node(self, minus)
+    time.sleep(1)
+
+
+def tz_copy(self, src, targets):
+    """src 요일의 복사 → 팝업 기본 체크 상태 확인 → targets 선택 → 확인"""
+    copy_btn = tz_day(self, src)["copy"]
+    assert copy_btn is not None, f"{src} 복사 버튼 미출력"
+    _tz_tap_node(self, copy_btn)
+    time.sleep(1)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "스케줄 복사").is_displayed()
+    checkbox = "//android.widget.CheckBox[@content-desc='{}']"
+    for d in TZ_DAYS:
+        checked = self.driver.find_element(AppiumBy.XPATH, checkbox.format(d)).get_attribute("checked")
+        expected = "true" if d == src else "false"
+        assert checked == expected, f"스케줄 복사 팝업 {d} 체크 상태 {checked} (기대: {expected})"
+    for d in targets:
+        box = self.driver.find_element(AppiumBy.XPATH, checkbox.format(d))
+        box.click()
+        assert box.get_attribute("checked") == "true", f"스케줄 복사 팝업 {d} 선택 안 됨"
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "확인").click()
+    time.sleep(1)
+
+
+def tz_save_enabled(self):
+    return self.driver.find_element(AppiumBy.XPATH, "//android.widget.Button[@content-desc='저장']").get_attribute("enabled") == "true"
+
+
+def tz_name_input(self):
+    tz_scroll_top(self)
+    return self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText")
+
+
+def tz_enter_name(self, name):
+    name_input = tz_name_input(self)
+    name_input.click()
+    name_input.clear()
+    name_input.send_keys(name)
+    self.driver.back()  # 키보드 닫기
+    time.sleep(0.5)
+    assert tz_name_input(self).text == name, f"이름 입력값 불일치: {tz_name_input(self).text!r}"
+
+
+def tz_graph_capture(self, label):
+    """시간 설정 그래프는 접근성 정보가 없어 스크린샷으로 남김 (그래프/색상은 스크린샷으로 확인)"""
+    tz_scroll_top(self)
+    capture_screenshot(self.driver, f"{self._testMethodName}_{label}")
+    print(f"[그래프] {label} 스크린샷 저장 - 설정된 시간/색상은 스크린샷으로 확인")
+
+
+def open_relay_setting(self, relay_name="DI_24_relay 0"):
+    """메인 뷰 > I/O 탭 > Relay 선택 > 이름 클릭 → Relay 설정 화면"""
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O").click()
+    time.sleep(0.5)
+    self.driver.tap([IO_EXPAND_POS])  # I/O 메뉴 펼치기
+    time.sleep(1)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Sensor").is_displayed()
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Relay").is_displayed()
+    self.driver.find_element(AppiumBy.XPATH, relay_xpath(relay_name)).click()
+    time.sleep(1)
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, relay_name).click()
+    time.sleep(1)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Relay name").is_displayed()
+
+
+def tz_open_list(self, kind):
+    """Relay(출입문) 설정 > 스케줄 열림/잠금 → 시간 구역 목록"""
+    self.driver.find_element(AppiumBy.XPATH, f"//*[starts-with(@content-desc, '{kind}\n')]").click()
+    time.sleep(1.5)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "시간 구역").is_displayed()
+
+
+def tz_open_add(self):
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "추가").click()
+    time.sleep(1.5)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "시간 구역 추가").is_displayed()
+    assert self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText").is_displayed()
+    for d in TZ_DAYS:
+        blk = tz_day(self, d)
+        assert blk["add"] is not None and not blk["rows"], f"시간 구역 추가 화면 {d} + 버튼 미출력"
+    tz_scroll_top(self)
+
+
+def tz_item_exists(self, name):
+    self.driver.implicitly_wait(0)
+    try:
+        return bool(self.driver.find_elements(AppiumBy.XPATH, f"//android.view.View[@content-desc='{name}']"))
+    finally:
+        self.driver.implicitly_wait(10)
+
+
+def tz_open_edit(self, name, capture=False):
+    """시간 구역 목록에서 등록된 스케줄의 우측 버튼 클릭 → 설정된 이름/스케줄 화면
+    ※ 수정 화면의 기존 이름은 입력값이 아닌 회색 hint 로 표시되어 text 가 '' 로 읽힘
+      (Appium 1.22 는 hint 속성 조회 불가) → 이름은 스크린샷으로 확인, 스케줄 값은 _tz_times 로 확인"""
+    self.driver.find_element(AppiumBy.XPATH, f"//android.view.View[@content-desc='{name}']/android.widget.ImageView[2]").click()
+    time.sleep(1.5)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "시간 구역 추가").is_displayed()
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "삭제").is_displayed()
+    if capture:
+        capture_screenshot(self.driver, f"{self._testMethodName}_edit_name")
+        print(f"[수정 화면] 설정된 이름({name})은 hint 로 표시되어 스크린샷으로 확인")
+
+
+def tz_save(self, name):
+    assert tz_save_enabled(self), "저장 버튼 비활성화 상태"
+    self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "저장").click()
+    time.sleep(2)
+    assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "시간 구역").is_displayed()
+    assert tz_item_exists(self, name), f"저장한 스케줄 {name} 이 목록에 출력되지 않음"
+    print(f"스케줄 저장: {name}")
+
+
+def tz_delete_if_exists(self, names):
+    """시간 구역 목록에서 names 중 남아 있는 스케줄 삭제 (이전 실행 잔여 데이터 정리)"""
+    for name in names:
+        if tz_item_exists(self, name):
+            print(f"[시간 구역 정리] 잔여 스케줄 삭제: {name}")
+            tz_open_edit(self, name)
+            self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "삭제").click()
+            time.sleep(1.5)
+
+
+# ---------------------------------------------------------------------------
+# 비디오 카메라 설정(톱니바퀴) 진입 (T14029)
+# ---------------------------------------------------------------------------
+CAMERA_SETTING_BTN = (1006, 545)   # 단일 뷰 영상 우상단 톱니바퀴 중심 (1080x2340)
+VIDEO_AREA_CENTER = (540, 840)     # 영상 영역 중앙 (오버레이 아이콘 다시 표시용)
+
+
+def open_camera_setting(self, cam_name="CAM_1", load_timeout=15, retries=3):
+    """영상 로딩(카메라명 표시) 대기 → 톱니바퀴 탭 → '카메라 설정' 진입 확인.
+    진입 안 되면 영상 영역을 한 번 탭해 오버레이 아이콘을 다시 띄운 뒤 재시도한다."""
+    self.driver.implicitly_wait(0)
+    try:
+        # 1) 영상 로딩 대기: 카메라명이 화면에 나타날 때까지 (못 찾아도 진행)
+        end = time.time() + load_timeout
+        cam_xpath = f"//*[contains(@content-desc,'{cam_name}') or contains(@text,'{cam_name}')]"
+        while time.time() < end and not _visible(self, AppiumBy.XPATH, cam_xpath):
+            time.sleep(0.5)
+        time.sleep(1)
+
+        # 2) 톱니바퀴 탭 → '카메라 설정' 확인, 실패 시 재시도
+        for attempt in range(1, retries + 1):
+            self.driver.tap([CAMERA_SETTING_BTN])
+            end = time.time() + 3
+            while time.time() < end:
+                if self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, "카메라 설정"):
+                    return
+                time.sleep(0.5)
+            print(f"------------------- 카메라 설정 진입 실패, 재시도 {attempt}/{retries}")
+            if attempt < retries:
+                self.driver.tap([VIDEO_AREA_CENTER])  # 오버레이 아이콘 다시 표시
+                time.sleep(1)
+        raise Exception("카메라 설정 화면 진입 실패")
+    finally:
+        self.driver.implicitly_wait(10)
+
+
+BACK_BTN = (67, 175)
+def wait_page_and_back(self, page_acc_id, timeout=10, retries=2):
+    """화면(page_acc_id 요소)이 뜬 것을 확인한 뒤 뒤로가기 좌표 탭.
+    탭 후에도 해당 화면이 남아 있으면 재시도."""
+    WebDriverWait(self.driver, timeout).until(
+        EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, page_acc_id)),
+        message=f"'{page_acc_id}' 화면 미표시")
+    time.sleep(1)  # 화면 전환 애니메이션 완료 대기
+    self.driver.implicitly_wait(0)
+    try:
+        for i in range(retries + 1):
+            self.driver.tap([BACK_BTN])
+            time.sleep(1.5)
+            if not self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, page_acc_id):
+                return
+            print(f"------------------- '{page_acc_id}' 화면 유지, 뒤로가기 재시도 {i + 1}/{retries}")
     finally:
         self.driver.implicitly_wait(10)

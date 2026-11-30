@@ -3097,7 +3097,7 @@ class User_Credential(unittest.TestCase):
             time.sleep(1)
 
             assert self.driver.find_element(AppiumBy.XPATH, "//android.view.View[@content-desc='초대 받는 사람']/android.view.View[2]/android.view.View/android.widget.ImageView[1]")
-            assert not self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "+얼굴 2")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "+얼굴 2").is_displayed()
 
             seleteFace2 = self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "+얼굴 2")
             seleteFace2.click()
