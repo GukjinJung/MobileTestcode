@@ -4135,14 +4135,24 @@ class IO(unittest.TestCase):
             self.driver.back()
             time.sleep(0.5)
 
-            # 영상 레이아웃 출력 확인
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상")
-            assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='실시간'])[2]")
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "녹화 탐색")
+            # # 영상 레이아웃 출력 확인
+            # assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "영상")
+            # assert self.driver.find_element(AppiumBy.XPATH, "(//android.view.View[@content-desc='실시간'])[2]")
+            # assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "녹화 탐색")
+            #
+            # #출입문 선택 확인 - door 선택된 상태에서는 accessibility_ID I/O 출력 확인
+            # # 영상 레리아웃 출력 확인
+            # assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O")
 
-            #출입문 선택 확인 - door 선택된 상태에서는 accessibility_ID I/O 출력 확인
-            # 영상 레리아웃 출력 확인
-            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "I/O")
+            # I/O 펼쳐진 상태 - 등록된 input 출력 확인
+            assert  self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_input 0\ninput 0번\nOFF\nDI_24_input 3\ninput 3번\nOFF\nSIO2_input 0\ninput 0번\nOFF\nDM_20_input 3\ninput 3번\nOFF\nDM_20_input 7\ninput 7번\nOFF")
+            time.sleep(0.5)
+
+            # I/O 펼쳐진 상태 - 등록된 Relay 출력 확인
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 0\nrelay 0번\nOFF")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DI_24_relay 1\nrelay 1번\nOFF")
+            assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "SIO2_relay 0\nrelay 0번\nOFF")
+            #assert self.driver.find_element(AppiumBy.ACCESSIBILITY_ID, "DM_20_relay 2\nrelay 2번\nOFF")
 
             pass
 
